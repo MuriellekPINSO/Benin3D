@@ -16,6 +16,7 @@ import { heureAutomatique, reprendreLHeure, setMood } from './ambiances.js';
 import { VIE, depenser, gagner, surSignal } from './vie.js';
 import { AUDIO, audioCtx, son } from './audio.js';
 import { parler, taire } from './voix.js';
+import { combattre, finirCombat, majCombat } from './combat.js';
 
 // ---------- Le Favi : le mode histoire de Kutɔnu Vibes ----------
 // Chapitre 1, « L'éveil », à Cadjèhoun. Mémé Houéfa gardait les cinq lignes Vo de Cotonou (les lignes d'énergie
@@ -25,7 +26,8 @@ import { parler, taire } from './voix.js';
 // de quartier (signer la promesse de vente de la maison) → la journée de travail (gagner l'argent des funérailles avec
 // « Travailler », compté sur le signal 'travail' de vie.js, comme chapitres.js) → le soir, payer ou signer → 22 h, un
 // Zangbeto au carrefour, sous le lit : statuette, carnet, bracelet → la ligne Vo de Cadjèhoun s'allume au sol ; on
-// observe le Zangbeto de loin (s'en approcher fait perdre le bracelet : on rejoue la nuit) → au bout de la ligne, la
+// observe le Zangbeto de loin (s'en approcher fait perdre le bracelet : on rejoue la nuit) → au bout de la ligne, les
+// ombres de Sossa plantent des bornes : le combat, avec les pouvoirs que Mémé prête pour la nuit (combat.js) → la
 // vision de Cadjèhoun dans dix ans (qui dépend de la signature) → la page du carnet.
 // Le vodoun n'est jamais montré comme maléfique : le Zangbeto garde la nuit, les lignes sont l'âme de la ville. Le
 // méchant, c'est l'avidité.
@@ -62,7 +64,7 @@ const PROFILS = {
   debrouillard: { nom: 'Débrouillard', but: 10000, carte: 'Élevé par Mémé Houéfa · presque pas d’argent · un zém fatigué', texte: 'C’est Mémé Houéfa qui t’a élevé. Ton zém tousse, tes poches sont presque vides, mais tu connais chaque rue de Cadjèhoun.' },
   fils: { nom: 'Fils à papa', but: 5000, carte: 'De l’argent · mais ton père travaille pour Horizon Bleu', texte: 'Ton père a bien réussi : il travaille pour Horizon Bleu, la société de M. Dorval. Tu ne manques de rien… sauf de réponses.' },
 };
-const HEURE = { funerailles: 'jour', profil: 'jour', offre: 'jour', jour: 'jour', soir: 'soir', nuit: 'nuit', ligne: 'nuit', vision: 'nuit', fin: 'nuit' };
+const HEURE = { funerailles: 'jour', profil: 'jour', offre: 'jour', jour: 'jour', soir: 'soir', nuit: 'nuit', ligne: 'nuit', combat: 'nuit', vision: 'nuit', fin: 'nuit' };
 
 const neuf = () => ({ v: 1, etape: 'funerailles', profil: '', gagne: 0, signe: null, paye: false, fini: false, essais: 0 });
 function lire() { try { const e = JSON.parse(localStorage.getItem(CLE) || 'null'); return e?.v === 1 ? { ...neuf(), ...e } : neuf(); } catch { return neuf(); } }
@@ -74,7 +76,8 @@ const F = {
   vision: null, avant: null, dlg: null, observe: 0, dedans: false, enScene: false, portraits: new Set(), musique: null, ui: null,
 };
 if (Q.get('favi') === 'nouveau') { F.e = neuf(); sauver(); }
-if (import.meta.env.DEV) window.__favi = { F, passer: e => passer(e), gagner: n => gagner(n, 'essai', { source: 'travail' }), vision: () => jouer(sceneVision), echec: () => jouer(echec), permission: () => jouer(permission) }; // pour les tests
+if (Q.get('favi') === 'combat') { F.e = { ...neuf(), profil: F.e.profil || 'debrouillard', etape: 'combat', signe: false, paye: true }; sauver(); } // ?favi=combat : droit au combat de la ligne (testeurs)
+if (import.meta.env.DEV) window.__favi = { F, passer: e => passer(e), gagner: n => gagner(n, 'essai', { source: 'travail' }), vision: () => jouer(sceneVision), echec: () => jouer(echec), permission: () => jouer(permission), combat: () => { arreter(); F.e.etape = 'combat'; F.e.combat = false; sauver(); lancer(); } }; // pour les tests
 
 /** Demandé par ?favi ou par l'icône « Histoire » avant d'entrer en ville : la partie commence dans la cour de Mémé. */
 export const faviDemande = () => F.venir;
@@ -476,7 +479,7 @@ function placerDevant() {
 /** L'état de la cour selon l'étape : la famille le jour, la cour vide et les objets sous le lit la nuit. */
 function preparerCour() {
   const M = F.maison; if (!M?.I.g) return;
-  const nuit = ['nuit', 'ligne', 'vision', 'fin'].includes(F.e.etape);
+  const nuit = ['nuit', 'ligne', 'combat', 'vision', 'fin'].includes(F.e.etape);
   F.foule.visible = !nuit;
   for (const [ob, x, z] of F.obFoule) { ob[0] = nuit ? 1e4 : x; ob[1] = nuit ? 1e4 : z; }
   F.nuitObjets.visible = F.e.etape === 'nuit';
@@ -555,9 +558,9 @@ function allumerLigne() {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setAttribute('aL', new THREE.Float32BufferAttribute(al, 1)); geo.setIndex(idx);
   const mat = new THREE.ShaderMaterial({
-    uniforms: { uT: { value: 0 }, uForce: { value: 0 }, uCoupe: { value: T.L1 }, uApres: { value: .25 }, uLong: { value: l } },
+    uniforms: { uT: { value: 0 }, uForce: { value: 0 }, uCoupe: { value: T.L1 }, uApres: { value: .25 }, uLong: { value: l }, uB: { value: new Array(8).fill(-1e3) }, uBn: { value: 0 }, uVie: { value: 1 } }, // uB, uBn, uVie : les bornes plantées et la force qui reste (combat.js)
     vertexShader: 'attribute float aL; varying float vL; varying vec2 vUv; void main() { vL = aL; vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `uniform float uT, uForce, uCoupe, uApres, uLong; varying float vL; varying vec2 vUv;
+    fragmentShader: `uniform float uT, uForce, uCoupe, uApres, uLong, uBn, uVie; uniform float uB[8]; varying float vL; varying vec2 vUv;
       void main() {
         float bord = 1.0 - abs(vUv.x * 2.0 - 1.0);
         float coeur = smoothstep(0.0, 0.7, bord), fil = smoothstep(0.82, 1.0, bord);
@@ -567,6 +570,9 @@ function allumerLigne() {
         vec3 c = mix(ors, cyan, 0.5 + 0.5 * sin(vL * 0.045 - uT * 0.6));
         float a = (coeur * (0.17 + 0.33 * onde) + fil * 0.42) * souffle;
         a *= uForce * (vL > uCoupe ? uApres : 1.0) * smoothstep(0.0, 6.0, vL) * smoothstep(0.0, 4.0, uLong - vL + 1.0);
+        float noir = 0.0; // autour d'une borne d'Horizon Bleu, la ligne s'assombrit et rougit
+        for (int i = 0; i < 8; i++) { if (float(i) >= uBn) break; noir = max(noir, 1.0 - smoothstep(1.5, 9.0, abs(vL - uB[i]))); }
+        c = mix(c, vec3(0.6, 0.05, 0.28), noir * 0.85); a *= mix(1.0, 0.6, noir) * (0.3 + 0.7 * uVie);
         gl_FragColor = vec4(c * (0.75 + 0.6 * onde), a);
       }`,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
@@ -897,6 +903,38 @@ async function echec() {
   await titre('La nuit suivante', '22 h', 'Le bracelet t’attend sous le lit de Mémé.', 2.6); verifier(j);
   F.bloque = false; majHud();
 }
+// ---------- Le combat de la ligne (combat.js) ----------
+// Au bout de la ligne, les ombres de Sossa plantent des bornes d'Horizon Bleu ; Mémé prête ses pouvoirs à Koffi pour la nuit.
+async function sceneCombat() {
+  const j = F.jeton; F.bloque = true; passer('combat');
+  const T = F.trace, s = S(), [fx, fz] = T.fin, fy = hauteur(fx, fz, 0), dx = fx - s.x, dz = fz - s.z, d = Math.hypot(dx, dz) || 1;
+  plan([s.x - dx / d * 7, s.y + 6, s.z - dz / d * 7], [fx, fy + 1.5, fz], false); // de derrière Koffi : la colonne de lumière au fond
+  await pause(.4); verifier(j);
+  await titre('Au bout de la ligne', 'Les ombres de Sossa', 'Des silhouettes sortent de la nuit, une borne sur l’épaule.', 3.2); verifier(j);
+  plan(null);
+  const r = await combattre({
+    S: s, deplacer: F.ctx.deplacer, ligne: t => F.ctx.ligne(t), centre: T.fin, pts: densifier(T.pts), mat: F.ligne?.material,
+    dire: async (texte, bouton) => { F.bloque = true; majHud(); try { await dire('meme', texte, [bouton]); } finally { F.bloque = false; majHud(); } },
+  });
+  verifier(j); if (r !== 'gagne') return;
+  F.e.combat = true; sauver(); F.bloque = true;
+  await dire('meme', 'La ligne tient, vi cé.', ['Mémé…']);
+  await dire('meme', 'Ces pouvoirs, je te les ai prêtés pour cette nuit. Hevioso et Dan restent avec toi. Les autres, tu les gagneras ligne après ligne.', ['Merci, Mémé.']);
+  verifier(j); finirCombat();
+  await sceneVision();
+}
+/** Reprise en plein combat (ou ?favi=combat) : la nuit, la ligne allumée, Koffi à 30 m du bout. */
+async function sceneCombatDirect() {
+  const j = F.jeton; F.bloque = true; majHud();
+  F.ui.voile.style.transitionDuration = '0s'; F.ui.voile.classList.add('noir');
+  await Promise.race([Promise.all([personnagesCharges(), chargerActeurs()]), pause(8)]); verifier(j);
+  passer('combat'); preparerCour(); allumerLigne(); F.vueLigne = true;
+  const T = F.trace; if (!T) { await voile(false, .5); F.bloque = false; F.ctx.ligne('La ligne de Cadjèhoun est introuvable ici.'); return; }
+  const p = pointSur(T.pts, Math.max(0, longueur(T.pts) - 32)), s = S();
+  placerDevant(); s.x = p.x; s.z = p.z; s.y = hauteur(p.x, p.z, 0); s.cap = Math.atan2(p.dx, p.dz); s.orbite = 0; s.saut = true;
+  await pause(.6); await voile(false, 1.2); verifier(j);
+  await sceneCombat();
+}
 async function sceneVision() {
   const j = F.jeton; F.bloque = true; majHud(); passer('vision');
   await voile(true, 1); verifier(j);
@@ -943,6 +981,7 @@ function lancer() {
   const e = F.e.etape;
   if (['funerailles', 'profil', 'offre'].includes(e)) jouer(e === 'funerailles' || !F.e.profil ? sceneFunerailles : sceneReprise);
   else if (e === 'jour' || e === 'soir') { passer(e); placerDevant(); preparerPnjJour(); F.bloque = false; majHud(); F.ctx.ligne(e === 'jour' ? `Le Favi : gagne ${fmt(but())} avant la nuit (${fmt(F.e.gagne)} déjà).` : 'Le soir tombe : la famille t’attend chez Mémé Houéfa.'); }
+  else if (e === 'combat') jouer(sceneCombatDirect); // reprise en plein combat : on y retourne directement
   else jouer(sceneNuit); // la nuit, la ligne, la vision : on rejoue la nuit
 }
 // Reprise après le tirage : on revient dans la cour, et le Chef arrive.
@@ -964,7 +1003,7 @@ function arreter() {
   if (!F.actif) return;
   F.jeton++; F.dlg?.annuler(); F.fermerFiche?.(); F.actif = false; F.bloque = false; F.cam = null; F.enScene = false; F.cacherMoi = false; F.chambre = false;
   F.ctx.incarner?.(null); // on reprend sa propre tenue
-  taire(); musique(false); detruireAvenir(); if (F.polaire !== undefined) { controls.maxPolarAngle = F.polaire; F.polaire = undefined; } eteindreLigne(); retirerZangbeto(); F.trace = null;
+  taire(); musique(false); finirCombat(); detruireAvenir(); if (F.polaire !== undefined) { controls.maxPolarAngle = F.polaire; F.polaire = undefined; } eteindreLigne(); retirerZangbeto(); F.trace = null;
   for (const id of Object.keys(F.pnj)) retirerPnj(id);
   const U = F.ui; if (U) { U.hud.hidden = true; U.titre.hidden = true; U.voile.classList.remove('noir'); U.fiche.hidden = true; }
   app().classList.remove('favi', 'favi-vision', 'favi-bloque');
@@ -982,7 +1021,7 @@ async function panneau() {
   if (!F.ctx?.S.actif) return;
   creerInterface();
   if (F.dlg || F.bloque) return;
-  const e = F.e, enCours = e.etape !== 'funerailles' || e.profil, etat = e.fini ? 'Chapitre 1 terminé. Le chapitre 2, « Le Python disparu », arrive bientôt.' : enCours ? `En cours : ${({ profil: 'les funérailles', offre: 'l’offre du Chef', jour: `la journée de travail (${fmt(e.gagne)} sur ${fmt(but())})`, soir: 'le soir, chez Mémé', nuit: 'la nuit', ligne: 'la nuit', vision: 'la nuit', fin: 'la fin du chapitre' })[e.etape] || 'les funérailles'}.` : 'Pas encore commencé.';
+  const e = F.e, enCours = e.etape !== 'funerailles' || e.profil, etat = e.fini ? 'Chapitre 1 terminé. Le chapitre 2, « Le Python disparu », arrive bientôt.' : enCours ? `En cours : ${({ profil: 'les funérailles', offre: 'l’offre du Chef', jour: `la journée de travail (${fmt(e.gagne)} sur ${fmt(but())})`, soir: 'le soir, chez Mémé', nuit: 'la nuit', ligne: 'la nuit', combat: 'le combat de la ligne', vision: 'la nuit', fin: 'la fin du chapitre' })[e.etape] || 'les funérailles'}.` : 'Pas encore commencé.';
   const html = `<small class="ev-sur">Histoire</small><h2>Le Favi</h2><p class="fv-texte"><b>Chapitre 1 · L’éveil.</b> Tu es Koffi, 22 ans, zémidjan à Cadjèhoun. Ta grand-mère, Mémé Houéfa, vient de mourir. Elle gardait un secret de la ville…</p><p class="fv-etat">${esc(etat)}${RAPIDE ? ' · mode rapide' : ''}</p>`;
   const boutons = F.actif ? ['Continuer', ...(RAPIDE && e.etape === 'jour' ? ['Raccourci de test : journée faite'] : []), 'Recommencer le chapitre', 'Arrêter l’histoire'] : e.fini ? ['Rejouer le chapitre 1', 'Fermer'] : enCours ? ['Reprendre l’histoire', 'Recommencer le chapitre', 'Fermer'] : ['Commencer l’histoire', 'Fermer'];
   let r; F.panneau = true; try { r = await fiche(html, boutons); } catch { return; } finally { F.panneau = false; }
@@ -997,6 +1036,7 @@ async function panneau() {
 export function majFavi(dt) {
   if (!F.actif) return;
   F.t += dt;
+  majCombat(dt); // le combat de la ligne, s'il a lieu
   const s = S(), M = F.maison, dedans = !!M && s.lieu === M.I;
   if (dedans !== F.dedans) { F.dedans = dedans; surEntree(dedans); }
   majPnj(dt); majZangbeto(dt);
@@ -1011,7 +1051,10 @@ export function majFavi(dt) {
       const d = Math.hypot(s.x - F.zb.x, s.z - F.zb.z);
       if (d < PRES_ZB) jouer(echec);
       else if (d < VUE_ZB) { F.observe += dt; if (F.observe >= OBSERVER) jouer(permission); }
-    } else if (F.trace && Math.hypot(s.x - F.trace.fin[0], s.z - F.trace.fin[1]) < 7) jouer(sceneVision);
+    } else if (F.trace) { // au bout de la ligne : les ombres de Sossa (une fois), puis la vision
+      const d = Math.hypot(s.x - F.trace.fin[0], s.z - F.trace.fin[1]);
+      if (!F.e.combat && d < 30) jouer(sceneCombat); else if (F.e.combat && d < 7) jouer(sceneVision);
+    }
   }
   // Caméra des scènes : posée, ou animée ; la première image coupe net (sous un fondu), ensuite elle glisse.
   // Les plans des scènes regardent souvent à l'horizontale : les contrôles de la caméra (75° au plus, scene.js) la
@@ -1026,7 +1069,7 @@ export function majFavi(dt) {
     if (s.moi) s.moi.visible = true;
   }
   if (M) { const loin = Math.hypot(M.I.porte[0] - s.x, M.I.porte[1] - s.z) > 8; M.etq.visible = !dedans && loin && !F.bloque && !F.vision; } // « Chez Mémé Houéfa » : de loin seulement
-  if (F.halo) F.halo.material.opacity = ['soir', 'nuit', 'ligne', 'vision', 'fin'].includes(F.e.etape) ? .38 + .04 * Math.sin(F.t * 3) : 0;
+  if (F.halo) F.halo.material.opacity = ['soir', 'nuit', 'ligne', 'combat', 'vision', 'fin'].includes(F.e.etape) ? .38 + .04 * Math.sin(F.t * 3) : 0;
   // Dans la chambre de Mémé, sous son toit : la lampe de la pièce passe dans la chambre (interieurs.js), sinon elle y fait noir.
   const pc = dedans ? joueurDansCour() : null, chambre = !!pc && pc[0] < -1.75 && pc[1] > 3.05;
   if (chambre !== !!F.chambre) { F.chambre = chambre; if (chambre) { const I = M.I; lampeIci(new THREE.Vector3(I.centre[0] - 4.9, arriveeDedans(I).y + 2.4, I.centre[1] + 4.9), 9, 7); } else if (dedans) ouvrirInterieur(M.I); }
@@ -1058,7 +1101,7 @@ export function actionsFavi() {
 }
 
 // ---------- Branchement (salon.js) ----------
-/** ctx : { S, T, ligne, dedans, dehors, bulle, retirerBulle, gps }. */
+/** ctx : { S, T, ligne, dedans, dehors, bulle, retirerBulle, gps, incarner, deplacer }. */
 export function initFavi(ctx) {
   F.ctx = ctx; creerInterface();
   fetch(`${import.meta.env.BASE_URL}favi/portraits/index.json`).then(r => (r.ok && /json/.test(r.headers.get('content-type') || '') ? r.json() : [])).then(l => { if (Array.isArray(l)) for (const id of l) F.portraits.add(String(id)); }).catch(() => { });

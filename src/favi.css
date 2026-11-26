@@ -119,3 +119,81 @@
 .jouer-histoire svg { width: 21px; height: 21px; }
 .sl-ic-histoire { color: #1f2f6e; }
 #app.favi .sl-ic-histoire { background: #1f2f6e; color: #f5e6b8; }
+
+/* ---------- Le combat de la ligne (combat.js) ---------- */
+/* En haut : le souffle (cinq cauris), la force de la ligne, les vagues. En bas à droite : les quatre pouvoirs en rond. */
+.fc-haut { position: absolute; z-index: 8; top: calc(var(--gutter) + 84px); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; padding: 9px 15px; border-radius: 16px; background: rgba(12, 14, 22, .78); color: #f5efe1; box-shadow: 0 8px 24px rgba(0, 0, 0, .25); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); pointer-events: none; }
+.fc-haut[hidden], .fc-pouvoirs[hidden], .fc-p[hidden] { display: none; }
+.fc-cauris { display: flex; gap: 4px; }
+.fc-cauris i { position: relative; width: 14px; height: 19px; border-radius: 50% / 46%; background: radial-gradient(ellipse at 40% 30%, #fffaf0, #e9dcc0 60%, #c7b38a); box-shadow: 0 1px 2px rgba(0, 0, 0, .4); transition: opacity .3s, transform .3s; }
+.fc-cauris i::after { content: ''; position: absolute; left: 50%; top: 3px; bottom: 3px; width: 2px; transform: translateX(-50%); border-radius: 1px; background: #6b5534; box-shadow: -1px 0 0 rgba(107, 85, 52, .35), 1px 0 0 rgba(107, 85, 52, .35); }
+.fc-cauris i.perdu { opacity: .2; transform: scale(.85); filter: grayscale(1); }
+.fc-ligne { display: grid; gap: 4px; min-width: 190px; }
+.fc-ligne small { font: 800 10px/1.2 var(--font-body); letter-spacing: .12em; text-transform: uppercase; color: #7fe9ff; }
+.fc-barre { display: block; height: 7px; border-radius: 4px; background: rgba(255, 255, 255, .14); overflow: hidden; }
+.fc-barre > i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #e9c46a, #7fe9ff); transition: width .25s; }
+.fc-barre.faible > i { background: linear-gradient(90deg, #b02a4a, #e98a6a); animation: fcBat .6s ease-in-out infinite alternate; }
+@keyframes fcBat { to { opacity: .55; } }
+.fc-vagues { display: flex; gap: 5px; }
+.fc-vagues i { width: 9px; height: 9px; border-radius: 50%; background: rgba(255, 255, 255, .22); }
+.fc-vagues i.faite { background: #e9c46a; }
+.fc-vagues i.en-cours { background: #7fe9ff; box-shadow: 0 0 0 3px rgba(127, 233, 255, .25); }
+
+.fc-pouvoirs { position: absolute; z-index: 9; right: calc(var(--gutter) + 8px); bottom: calc(var(--gutter) + 22px); width: 200px; height: 186px; pointer-events: none; }
+.fc-p { position: absolute; pointer-events: auto; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: radial-gradient(circle at 50% 32%, #2e3756, #121624 72%); color: #f5e6b8; box-shadow: 0 6px 18px rgba(0, 0, 0, .4), inset 0 0 0 2px rgba(233, 196, 106, .5); cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; transition: transform .12s, box-shadow .2s; }
+.fc-p:active { transform: scale(.93); }
+.fc-p svg { position: relative; z-index: 2; width: 46%; height: 46%; }
+.fc-p::before { content: ''; position: absolute; inset: 0; z-index: 3; border-radius: 50%; pointer-events: none; background: conic-gradient(rgba(6, 8, 14, .74) calc(var(--cd, 0) * 360deg), transparent 0); }
+.fc-p::after { content: ''; position: absolute; inset: -6px; z-index: 1; border-radius: 50%; pointer-events: none; background: conic-gradient(var(--c-anneau, #e9c46a) calc(var(--anneau, 0) * 360deg), rgba(255, 255, 255, .1) 0); -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3.5px)); mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3.5px)); }
+.fc-p kbd { position: absolute; z-index: 4; bottom: -8px; left: 50%; transform: translateX(-50%); padding: 3px 6px; border-radius: 6px; border: 1px solid rgba(233, 196, 106, .45); background: #0d1018; color: #e9c46a; font: 800 10px/1 var(--font-mono); white-space: nowrap; }
+.fc-nom { position: absolute; z-index: 5; right: calc(100% + 10px); top: 50%; transform: translateY(-50%); padding: 5px 10px; border-radius: 999px; background: rgba(12, 14, 22, .85); color: #f5e6b8; font: 800 12px/1.2 var(--font-body); white-space: nowrap; opacity: 0; pointer-events: none; }
+.fc-p.nouveau { animation: fcNouveau 1.1s ease-out 2; }
+.fc-p.nouveau .fc-nom { animation: fcNom 3.2s ease-out forwards; }
+@keyframes fcNouveau { 0% { box-shadow: 0 0 0 0 rgba(255, 224, 138, .9), inset 0 0 0 2px #ffe08a; } 100% { box-shadow: 0 0 0 22px rgba(255, 224, 138, 0), inset 0 0 0 2px rgba(233, 196, 106, .5); } }
+@keyframes fcNom { 0%, 80% { opacity: 1; } 100% { opacity: 0; } }
+.fc-foudre { right: 0; bottom: 0; width: 86px; height: 86px; color: #ffe08a; }
+.fc-foudre.temps { box-shadow: 0 6px 18px rgba(0, 0, 0, .4), inset 0 0 0 3px #ffe08a, 0 0 22px rgba(255, 224, 138, .55); }
+.fc-foudre.transe { --c-anneau: #fff3c4; animation: fcTranse .5s ease-in-out infinite alternate; }
+@keyframes fcTranse { to { box-shadow: 0 0 30px rgba(255, 224, 138, .9), inset 0 0 0 3px #fff3c4; } }
+.fc-dan { right: 104px; bottom: 6px; width: 62px; height: 62px; --c-anneau: #d38cff; color: #f0d4ff; }
+.fc-dan.actif { box-shadow: 0 0 0 4px rgba(211, 140, 255, .5), 0 0 26px rgba(211, 140, 255, .7); }
+.fc-miroir { right: 88px; bottom: 88px; width: 56px; height: 56px; color: #bff3ff; }
+.fc-legba { right: 8px; bottom: 108px; width: 56px; height: 56px; color: #ffc98a; }
+.fc-p:not(.pret) svg { opacity: .55; }
+@media (pointer: coarse) { .fc-p kbd { display: none; } }
+
+/* Tracer le cercle de Dan : le temps ralentit, les bords de l'écran prennent les couleurs du serpent. */
+.fc-trace { position: absolute; inset: 0; z-index: 6; pointer-events: none; opacity: 0; transition: opacity .25s; background: radial-gradient(ellipse at center, transparent 50%, rgba(40, 14, 70, .5)); box-shadow: inset 0 0 90px 10px rgba(160, 90, 255, .3); }
+.fc-trace.on { opacity: 1; }
+.fc-trace p { position: absolute; top: calc(var(--gutter) + 150px); left: 50%; transform: translateX(-50%); width: max-content; max-width: min(520px, calc(100% - 32px)); margin: 0; padding: 8px 14px; border-radius: 12px; background: rgba(20, 10, 34, .78); color: #f0d4ff; font: 700 14px/1.4 var(--font-body); text-align: center; }
+#app.fc-tracer #scene { cursor: crosshair; }
+#app.favi-combat :is(.sl-agir, .sl-chat, .sl-touches) { visibility: hidden; } /* E, R, F changent de sens ; la discussion cachait la moitié du combat */
+#app.favi-combat #scene { cursor: pointer; }
+
+/* Les petits mots qui montent (« Rythme ! »), l'éclair, la blessure. */
+.fc-flotte { position: fixed; z-index: 12; transform: translate(-50%, -50%); pointer-events: none; color: #fff; font: 800 15px/1 var(--font-display); text-shadow: 0 2px 10px rgba(0, 0, 0, .7); white-space: nowrap; animation: fcFlotte 1s ease-out forwards; }
+.fc-flotte.fc-or { color: #ffe08a; font-size: 18px; }
+.fc-flotte.fc-grand { font-size: 24px; }
+.fc-flotte.fc-arc { color: #f0d4ff; font-size: 18px; }
+.fc-flotte.fc-bleu { color: #9fe8ff; }
+.fc-flotte.fc-non { color: #ffb0c0; font-size: 13px; }
+@keyframes fcFlotte { from { opacity: 0; margin-top: 6px; } 15% { opacity: 1; } to { opacity: 0; margin-top: -38px; } }
+.fc-eclair { position: absolute; inset: 0; z-index: 5; pointer-events: none; background: #e4f6ff; opacity: 0; }
+.fc-eclair.on { animation: fcEclair .24s ease-out; }
+@keyframes fcEclair { 0% { opacity: .38; } 100% { opacity: 0; } }
+.fc-touche { position: absolute; inset: 0; z-index: 5; pointer-events: none; opacity: 0; transition: opacity .6s; background: radial-gradient(ellipse at center, transparent 45%, rgba(130, 20, 100, .6)); }
+.fc-touche.on { opacity: 1; transition: none; }
+@media (prefers-reduced-motion: reduce) { .fc-eclair.on { animation: none; } .fc-p.nouveau, .fc-foudre.transe, .fc-barre.faible > i { animation: none; } }
+
+@media (max-width: 720px) {
+  .fc-haut { top: calc(var(--sl-bandeau, 182px) + 8px); left: 8px; transform: none; gap: 9px; padding: 7px 10px; max-width: calc(100% - 84px); } /* à gauche de la colonne d'icônes */
+  .fc-ligne { min-width: 0; flex: 1; }
+  .fc-ligne small { font-size: 9px; letter-spacing: .08em; }
+  .fc-cauris { gap: 3px; }
+  .fc-cauris i { width: 11px; height: 15px; }
+  .fc-pouvoirs { right: 8px; bottom: 14px; transform: scale(.88); transform-origin: right bottom; }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .fc-haut { top: 6px; }
+  .fc-pouvoirs { bottom: 8px; transform: scale(.8); transform-origin: right bottom; }
+}

@@ -1611,7 +1611,7 @@ function ouvrir() {
 export function initSalon(data) {
   surAnnonce(t => ligne(t)); // argent gagné ou dépensé, faim : dans le fil du salon
   S.dire = dire; initTrajets(data, { S, ligne, dedans, dehors, bulle, retirerBulle, aller });
-  initFavi({ S, T, ligne, dedans, dehors, bulle, retirerBulle, gps, incarner }); // l'histoire du Favi (favi.js) ; avant le clavier du salon, qu'elle passe devant pendant ses dialogues
+  initFavi({ S, T, ligne, dedans, dehors, bulle, retirerBulle, gps, incarner, deplacer }); // l'histoire du Favi (favi.js) ; avant le clavier du salon, qu'elle passe devant pendant ses dialogues
   initMaison({ S, ligne, geste, guide: () => !!guideSalon?.actif(), habiller: () => ouvrirGarderobe(S.modele) }); // chez soi : se lever, se doucher, cuisiner, se changer à l'armoire (maison.js)
   initGarage({ S, ligne }); // le garage à côté de sa porte : sa voiture y dort (garage.js)
   initAkpakpa({ S, T, ligne, choisir }); // Super U, basket, hôtel (akpakpa.js)
