@@ -13,7 +13,7 @@ import { hauteur, itineraire, longueur } from './conduite.js';
 import { poserObstacles } from './rue.js';
 import { camera, controls, scene } from './scene.js';
 import { heureAutomatique, reprendreLHeure, setMood } from './ambiances.js';
-import { VIE, depenser, gagner, surSignal } from './vie.js';
+import { VIE, depenser, gagner, signaler, surSignal } from './vie.js';
 import { AUDIO, audioCtx, son } from './audio.js';
 import { parler, taire } from './voix.js';
 import { combattre, finirCombat, majCombat } from './combat.js';
@@ -56,6 +56,13 @@ const PERSONNES = {
   koffi: { nom: 'Koffi', couleur: '#1a7d52', femme: false, graine: 5105 },
   ayike: { nom: 'Ayiké', couleur: '#2a4a9a', femme: true, graine: 5106 },
   guerisseuse: { nom: 'La guérisseuse', couleur: '#6f8a4a', femme: true, graine: 5107 },
+  // Le chapitre 1 revu (30/11, d'après la bande-annonce de ZEMI montrée par Murielle) : Sossa dès les funérailles, les zems
+  // du carrefour, deux courses qui racontent, la poursuite et le contrôle de police.
+  sossa: { nom: 'Sossa', couleur: '#26305a', femme: false, age: 'vieux', graine: 5108 },
+  codjo: { nom: 'Tonton Codjo', couleur: '#c9a227', femme: false, age: 'vieux', graine: 5109 },
+  cliente: { nom: 'Ta cliente', couleur: '#a3542e', femme: true, graine: 5110 },
+  passager: { nom: 'Ton client', couleur: '#2b6cb0', femme: false, graine: 5111 },
+  policier: { nom: 'Le policier', couleur: '#1f3a6e', femme: false, graine: 5112 },
 };
 // Leur vrai corps en 3D (personnages.js, public/modeles/favi/), d'après les croquis de Murielle et les portraits Higgsfield (25/11).
 // Tant qu'il n'est pas chargé, un habitant du jeu fait la doublure (le rôle passé à pnj()).
@@ -66,7 +73,7 @@ const PROFILS = {
 };
 const HEURE = { funerailles: 'jour', profil: 'jour', offre: 'jour', jour: 'jour', soir: 'soir', nuit: 'nuit', ligne: 'nuit', combat: 'nuit', vision: 'nuit', fin: 'nuit' };
 
-const neuf = () => ({ v: 1, etape: 'funerailles', profil: '', gagne: 0, signe: null, paye: false, fini: false, essais: 0 });
+const neuf = () => ({ v: 1, etape: 'funerailles', profil: '', gagne: 0, courses: 0, signe: null, paye: false, fini: false, essais: 0 });
 function lire() { try { const e = JSON.parse(localStorage.getItem(CLE) || 'null'); return e?.v === 1 ? { ...neuf(), ...e } : neuf(); } catch { return neuf(); } }
 function sauver() { try { localStorage.setItem(CLE, JSON.stringify(F.e)); } catch { /* navigation privée */ } }
 
@@ -77,7 +84,7 @@ const F = {
 };
 if (Q.get('favi') === 'nouveau') { F.e = neuf(); sauver(); }
 if (Q.get('favi') === 'combat') { F.e = { ...neuf(), profil: F.e.profil || 'debrouillard', etape: 'combat', signe: false, paye: true }; sauver(); } // ?favi=combat : droit au combat de la ligne (testeurs)
-if (import.meta.env.DEV) window.__favi = { F, passer: e => passer(e), gagner: n => gagner(n, 'essai', { source: 'travail' }), vision: () => jouer(sceneVision), echec: () => jouer(echec), permission: () => jouer(permission), combat: () => { arreter(); F.e.etape = 'combat'; F.e.combat = false; sauver(); lancer(); } }; // pour les tests
+if (import.meta.env.DEV) window.__favi = { F, passer: e => passer(e), gagner: n => gagner(n, 'essai', { source: 'travail' }), course: () => signaler('course'), vision: () => jouer(sceneVision), echec: () => jouer(echec), permission: () => jouer(permission), combat: () => { arreter(); F.e.etape = 'combat'; F.e.combat = false; sauver(); lancer(); } }; // pour les tests
 
 /** Demandé par ?favi ou par l'icône « Histoire » avant d'entrer en ville : la partie commence dans la cour de Mémé. */
 export const faviDemande = () => F.venir;
@@ -112,12 +119,15 @@ function creerInterface() {
     fiche: el('<div class="favi-fond" id="faviFiche" hidden role="dialog" aria-modal="true"><div class="favi-fiche panel"></div></div>'),
     vision: el('<div class="favi-vision-voile" id="faviVisionVoile" aria-hidden="true"></div>'),
     vignette: el('<div class="favi-vignette" aria-hidden="true"></div>'),
+    cine: el('<div class="favi-cine" id="faviCine" hidden><img alt=""><img alt=""><p class="fcn-legende" aria-live="polite"></p><small class="fcn-suite">Touche l’écran pour continuer</small></div>'),
   };
+  F.ui.cine.addEventListener('click', () => F.cineSuite?.());
   // Clavier : 1 et 2 choisissent dans un dialogue, E ou Entrée prend le premier choix. Pris avant le salon (capture),
   // sinon E ferait aussi l'action du lieu (sortir, entrer) derrière le dialogue.
   window.addEventListener('keydown', e => {
     if (e.key === 'Escape' && F.panneau) { e.preventDefault(); e.stopImmediatePropagation(); F.fermerFiche?.(); return; } // le panneau « Histoire » se ferme comme les autres fenêtres
     if (!F.actif) return;
+    if (!F.dlg && F.cineSuite && (e.code === 'KeyE' || e.key === 'Enter' || e.code === 'Space')) { e.preventDefault(); e.stopImmediatePropagation(); F.cineSuite(); return; }
     const D = F.dlg; if (!D) return;
     const k = /^(Digit|Numpad)([1-3])$/.exec(e.code), i = k ? +k[2] - 1 : (e.code === 'KeyE' || e.key === 'Enter' || e.code === 'Space') ? 0 : -1;
     if (i < 0) return;
@@ -205,6 +215,41 @@ function voile(noir, duree = .8) {
 async function titre(sur, h, p = '', duree = 3.2) {
   const t = F.ui.titre; t.querySelector('small').textContent = sur; t.querySelector('h2').textContent = h; t.querySelector('p').textContent = p;
   t.hidden = false; t.classList.remove('sort'); await pause(duree * (RAPIDE ? 1.5 : 1)); t.classList.add('sort'); await pause(.6); t.hidden = true; // les titres, à lire : à peine raccourcis en mode rapide
+}
+
+// ---------- Les cinématiques : les plans du film du chapitre 1 ----------
+// Les personnages 3D du navigateur n'ont pas l'allure d'un film : les grands moments passent en images, les mêmes que la
+// bande-annonce (Seedream, 30/11). public/favi/cine/<id>-h.jpg en paysage, <id>-v.jpg en portrait. Fondu enchaîné entre
+// deux <img>, un lent zoom ; une légende, ou la carte de dialogue par-dessus. Un toucher passe à la suite.
+const imageCine = id => `${import.meta.env.BASE_URL}favi/cine/${id}-${innerHeight > innerWidth * 1.05 ? 'v' : 'h'}.jpg`;
+function precharger(...ids) { for (const id of ids) { const i = new Image(); i.src = imageCine(id); } }
+/** Montre un plan, en fondu depuis le précédent ; `legende` : une phrase en bas, quand personne ne parle. */
+async function cine(id, legende = '') {
+  const j = F.jeton, C = F.ui.cine, [a, b] = C.querySelectorAll('img'), avant = C.querySelector('img.la'), img = avant === a ? b : a;
+  await new Promise(ok => { img.onload = img.onerror = ok; img.src = imageCine(id); setTimeout(ok, 4000); }); // réseau lent : on n'attend pas plus de 4 s
+  verifier(j);
+  C.querySelector('.fcn-legende').textContent = legende;
+  img.style.setProperty('--ox', `${30 + Math.random() * 40}%`); img.style.setProperty('--oy', `${30 + Math.random() * 40}%`);
+  img.classList.remove('la'); void img.offsetWidth; img.classList.add('la'); avant?.classList.remove('la');
+  if (C.hidden) { C.hidden = false; void C.offsetWidth; }
+  C.classList.add('vu');
+  await pause(.6);
+}
+/** Attend `s` secondes, ou un toucher (clic, E, Entrée, Espace) pour passer. */
+function attendre(s) {
+  const j = F.jeton, C = F.ui.cine; C.classList.add('attend');
+  return new Promise((ok, ko) => {
+    const fin = () => { clearTimeout(t); F.cineSuite = null; C.classList.remove('attend'); if (j === F.jeton) ok(); else ko(ANNULE); };
+    const t = setTimeout(fin, s * 1000 * VIT); F.cineSuite = fin;
+  });
+}
+/** Retour au jeu, en fondu. `net` : tout de suite (on quitte l'histoire). */
+async function finCine(net = false) {
+  const C = F.ui?.cine; if (!C || C.hidden) return;
+  C.classList.remove('vu'); C.querySelector('.fcn-legende').textContent = ''; F.cineSuite = null;
+  const ranger = () => { C.hidden = true; C.querySelectorAll('img').forEach(i => i.classList.remove('la')); };
+  if (net) return ranger();
+  await pause(.7); ranger();
 }
 
 // ---------- La maison de Mémé Houéfa (dans la ville) ----------
@@ -715,9 +760,11 @@ function plan(pos, vise, cour = true) {
 async function sceneFunerailles() {
   const j = F.jeton; F.bloque = true; majHud();
   F.ui.voile.classList.add('noir'); F.ui.voile.style.transitionDuration = '0s';
+  const charges = Promise.all([personnagesCharges(), chargerActeurs()]); // ils arrivent pendant le prologue
+  await prologue(); verifier(j);
   const titreP = titre('Le Favi', 'Chapitre 1 · L’éveil', 'Cadjèhoun, le jour des funérailles de Mémé Houéfa.', 3.6);
   // Le temps du titre : les personnages réalistes finissent d'arriver (sinon la famille serait dessinée en code), Koffi et les siens aussi.
-  await Promise.race([Promise.all([personnagesCharges(), chargerActeurs()]), pause(9)]); verifier(j);
+  await Promise.race([charges, pause(9)]); verifier(j);
   passer('funerailles'); placerDansCour(0, -4.4, 0); preparerCour(); musique(true);
   pnj('agnes', 'maman', 1.4, 1.1, Math.PI);
   pnj('ayike', 'etudiante', -4.6, -4.0, Math.PI / 2); // au fond, sous le bord de la bâche
@@ -727,7 +774,7 @@ async function sceneFunerailles() {
   await voile(false, 1.4);
   await pause(3.2);
   plan([-4.2, 1.7, -5.9], [1.5, 1.3, .9]); // de l'autre coin : la photo, les bougies
-  await dire('koffi', 'Mémé Houéfa est partie la nuit où l’on a posé la première pierre d’un hôtel à Fidjrossè. Toute la famille est là, dans le même pagne.', ['…'], { voix: false });
+  await dire('koffi', 'Toute la famille est là, dans le même pagne. Hier encore, Mémé Houéfa riait dans cette cour.', ['…'], { voix: false });
   const A = F.pnj.agnes;
   plan([3.1, 1.6, -5.9], [-.3, 1.2, -2.4]); // de côté : elle descend l'allée vers Koffi
   await marcher(A, [[.2, .7], [0, -1.4], [0, -3.1]]);
@@ -745,6 +792,7 @@ async function sceneFunerailles() {
     await dire('ayike', 'Si tu as besoin de quoi que ce soit, tu sais où me trouver : au marché Dantokpa.', ['Je n’oublierai pas.'], { pnj: Ay });
     marcher(Ay, [[-3.6, -4.1]]).then(() => { Ay.cap = Math.PI / 2; }).catch(() => { }); // elle laisse la place au Chef
   }
+  await sceneSossa(); verifier(j);
   plan(null);
   await sceneProfil();
 }
@@ -783,9 +831,11 @@ async function sceneOffre() {
   marcher(C, [[-4.9, -5.6]]).then(() => { C.cap = Math.PI / 2; oreille(C, true); }).catch(() => { });
   verifier(j);
   retirerPnj('ayike'); retirerPnj('guerisseuse'); // les invitées repartent : la journée commence
-  F.e.gagne = 0; passer('jour'); S().cap = 0; S().orbite = 0; F.bloque = false; majHud(); // face à la famille
+  F.e.gagne = 0; F.e.courses = 0; passer('jour'); S().cap = 0; S().orbite = 0; // face à la famille
   rafraichirActeurs();
-  F.ctx.ligne(`Le Favi : gagne ${fmt(but())} avant la nuit. Menu (le rond à droite) → « Travailler » : zémidjan, taxi… Le Chef attend dans la cour, si tu veux signer.`);
+  await sceneCodjo(); verifier(j);
+  F.bloque = false; majHud();
+  F.ctx.ligne(`Le Favi : gagne ${fmt(but())} avant la nuit. Prends ton zém : le rond du menu, à droite, puis « Travailler » et Zémidjan. Le Chef attend dans la cour, si tu veux signer.`);
 }
 /** Le jour : le Chef attend dans la cour, avec son papier. */
 async function parlerAuChef() {
@@ -921,6 +971,7 @@ async function sceneCombat() {
   await dire('meme', 'La ligne tient, vi cé.', ['Mémé…']);
   await dire('meme', 'Ces pouvoirs, je te les ai prêtés pour cette nuit. Hevioso et Dan restent avec toi. Les autres, tu les gagneras ligne après ligne.', ['Merci, Mémé.']);
   verifier(j); finirCombat();
+  await sceneSossaFin(); verifier(j);
   await sceneVision();
 }
 /** Reprise en plein combat (ou ?favi=combat) : la nuit, la ligne allumée, Koffi à 30 m du bout. */
@@ -965,6 +1016,83 @@ async function sceneFin() {
   if (r === 1) { F.e = neuf(); sauver(); lancer(); }
 }
 
+// ---------- Les scènes en cinématique (le chapitre 1 revu, 30/11) ----------
+/** Avant les funérailles : la nuit de la première pierre, et Mémé Houéfa qui s'en va. */
+async function prologue() {
+  const j = F.jeton; precharger('p01-ville', 'p02-pierre', 'p03-sossa-ombre', 'p04-meme-bracelet');
+  await cine('p01-ville', 'Cotonou a une âme. Peu de gens savent la voir.'); verifier(j);
+  await voile(false, 1.4); await attendre(3.4);
+  await cine('p02-pierre', 'Fidjrossè, la nuit. M. Dorval pose la première pierre de l’hôtel Horizon Bleu, au bord de la mer.'); await attendre(4.2);
+  await cine('p03-sossa-ombre', 'Dans l’ombre, un homme regarde. Il sourit.'); await attendre(3.4);
+  await cine('p04-meme-bracelet', 'Au même moment, à Cadjèhoun, Mémé Houéfa serre son bracelet de fer.'); await attendre(3.6);
+  F.ui.cine.querySelector('.fcn-legende').textContent = '';
+  await dire('meme', 'Koffi… Les lignes… Ne les laisse pas s’éteindre.', ['…']); verifier(j);
+  F.ui.cine.querySelector('.fcn-legende').textContent = 'La lueur faiblit. La lampe s’éteint.';
+  await attendre(2.4);
+  await voile(true, 1.4); verifier(j); finCine(true);
+}
+/** Aux funérailles : Sossa pose une enveloppe près de la photo, et Maman Agnès se raidit. */
+async function sceneSossa() {
+  const j = F.jeton; precharger('p07-sossa-enveloppe');
+  await voile(true, .6); verifier(j);
+  await cine('p07-sossa-enveloppe'); await voile(false, .6); verifier(j);
+  await dire('sossa', 'Mes condoléances, Koffi. Houéfa était une grande femme. Pour les funérailles…', ['…']);
+  await dire('agnes', 'Lui, ici ?… Ne touche pas à cette enveloppe, mon fils.', ['Qui est-ce, Maman ?']);
+  await dire('agnes', 'Sossa. Il a appris auprès de Houéfa, il y a longtemps. Puis il a choisi un autre chemin. Je te dirai le reste plus tard.', ['D’accord.']);
+  verifier(j); await finCine();
+}
+/** En sortant des funérailles : les zems du carrefour ont cotisé pour Mémé. Leur argent compte pour la journée. */
+async function sceneCodjo() {
+  const j = F.jeton, don = RAPIDE ? 100 : F.e.profil === 'fils' ? 1000 : 2000;
+  precharger('p10-codjo');
+  await voile(true, .6); verifier(j);
+  await cine('p10-codjo', 'Au carrefour, les zems de Cadjèhoun attendent Koffi.'); await voile(false, .6); await attendre(2.6);
+  F.ui.cine.querySelector('.fcn-legende').textContent = '';
+  await dire('codjo', 'Koffi ! Les zems du carrefour ont cotisé pour Mémé Houéfa. Elle nous donnait à manger quand la journée était mauvaise.', [`Merci, Tonton Codjo (+${fmt(don)})`]); verifier(j);
+  await gagner(don, 'la cotisation des zems pour Mémé Houéfa', { source: 'travail' }); verifier(j);
+  await dire('codjo', 'Prends ton zém et roule, petit. Et ouvre l’œil : depuis ce matin, des gens qu’on ne connaît pas tournent dans le quartier.', ['Je ferai attention.']);
+  verifier(j); await finCine();
+}
+/** La première course de la journée : une cliente qui a connu Mémé. */
+async function sceneCliente() {
+  const j = F.jeton; F.bloque = true; majHud(); precharger('p09-zem-rue');
+  await cine('p09-zem-rue'); verifier(j);
+  await dire('cliente', 'Tu es le petit de Mémé Houéfa, non ? Paix à son âme… À Fidjrossè, on chasse les vieux du bord de mer. Pour un hôtel, il paraît.', ['Qui les chasse ?']);
+  await dire('cliente', 'Horizon Bleu. Ils achètent maison après maison. Et ceux qui ne vendent pas ont des ennuis.', ['…']);
+  verifier(j); await finCine(); F.bloque = false; majHud();
+}
+/** La deuxième course : un homme d'Horizon Bleu, au téléphone, derrière Koffi. */
+async function scenePassager() {
+  const j = F.jeton; F.bloque = true; majHud(); precharger('p11-passager');
+  await cine('p11-passager'); verifier(j);
+  await dire('passager', '(au téléphone) Oui, patron… La vieille de Cadjèhoun est morte. Le petit signera ce soir, le Chef s’en occupe. Personne ne se doute de rien.', ['…']);
+  await dire('koffi', 'La vieille de Cadjèhoun… C’est de Mémé qu’il parle. De notre maison.', ['…'], { voix: false });
+  verifier(j); await finCine(); F.bloque = false; majHud();
+}
+/** La journée est faite : deux motos sans plaque le suivent, et le contrôle de police les arrête. */
+async function scenePoursuite() {
+  const j = F.jeton; F.bloque = true; majHud(); precharger('p12-poursuite', 'p13-police');
+  await cine('p12-poursuite', 'Deux motos sans plaque suivent Koffi depuis Fidjrossè.'); await attendre(3); verifier(j);
+  F.ui.cine.querySelector('.fcn-legende').textContent = '';
+  await dire('koffi', 'Elles ne me lâchent pas… Le carrefour, vite !', ['Accélérer'], { voix: false });
+  await cine('p13-police'); verifier(j);
+  await dire('policier', 'Halte, contrôle ! Toi, le zém : casque, papiers… Tout est en règle. Passe.', ['Merci, chef.']);
+  await dire('policier', 'Vous deux, sans plaque ? Descendez des motos !', ['…']);
+  await dire('policier', 'Rentre chez toi, petit. Ces gars-là ne sont pas d’ici.', ['J’y vais.']);
+  verifier(j); await finCine(); F.bloque = false; majHud();
+  F.ctx.ligne(`Tu as gagné ${fmt(F.e.gagne)} : de quoi payer les funérailles. Le soir tombe, rentre chez Mémé Houéfa.`);
+  if (F.dedans && F.e.etape === 'soir') await sceneSoir(); // déjà dans la cour : la famille est là
+}
+/** Après le combat : Sossa sort de l'ombre au bout de la ligne. */
+async function sceneSossaFin() {
+  const j = F.jeton; F.bloque = true; precharger('p21-sossa-borne');
+  await voile(true, .8); verifier(j);
+  await cine('p21-sossa-borne'); await voile(false, .8); verifier(j);
+  await dire('sossa', 'Pas mal, pour un zém… Houéfa t’a tout laissé, petit. Même ses ennemis.', ['Sossa !']);
+  await dire('sossa', 'Il reste quatre lignes. On verra qui arrive le premier.', ['…']);
+  verifier(j); await voile(true, .8); finCine(true); // la vision repart du noir
+}
+
 // ---------- Commencer, reprendre, arrêter ----------
 /** À l'arrivée en ville par ?favi ou « Histoire » (salon.js) : à la place du réveil chez soi. */
 export function entrerFavi() { F.venir = false; lancer(); }
@@ -1006,6 +1134,7 @@ function arreter() {
   taire(); musique(false); finirCombat(); detruireAvenir(); if (F.polaire !== undefined) { controls.maxPolarAngle = F.polaire; F.polaire = undefined; } eteindreLigne(); retirerZangbeto(); F.trace = null;
   for (const id of Object.keys(F.pnj)) retirerPnj(id);
   const U = F.ui; if (U) { U.hud.hidden = true; U.titre.hidden = true; U.voile.classList.remove('noir'); U.fiche.hidden = true; }
+  F.cineSuite?.(); finCine(true);
   app().classList.remove('favi', 'favi-vision', 'favi-bloque');
   if (S()?.lieu === F.maison?.I) F.ctx.dehors(true);
   ouvrirMaison(false); rendreHeure();
@@ -1106,10 +1235,14 @@ export function initFavi(ctx) {
   F.ctx = ctx; creerInterface();
   fetch(`${import.meta.env.BASE_URL}favi/portraits/index.json`).then(r => (r.ok && /json/.test(r.headers.get('content-type') || '') ? r.json() : [])).then(l => { if (Array.isArray(l)) for (const id of l) F.portraits.add(String(id)); }).catch(() => { });
   // L'argent gagné en travaillant (vie.js, comme chapitres.js) : la journée des funérailles.
+  // Les deux premières courses de zém (ou de taxi) racontent quelque chose : metiers.js signale 'course' à l'arrivée, juste
+  // après le paiement ('travail'). Si ce paiement finit la journée, on est déjà le soir : la poursuite passe d'abord.
   surSignal((evt, n) => {
-    if (!F.actif || F.e.etape !== 'jour' || evt !== 'travail') return;
+    if (!F.actif || F.e.etape !== 'jour') return;
+    if (evt === 'course') { F.e.courses = (F.e.courses || 0) + 1; sauver(); if (F.e.courses <= 2) jouer(F.e.courses === 1 ? sceneCliente : scenePassager); return; }
+    if (evt !== 'travail') return;
     F.e.gagne += n; sauver(); majHud();
-    if (F.e.gagne >= but()) { passer('soir'); son('arret'); F.ctx.ligne(`Tu as gagné ${fmt(F.e.gagne)} : de quoi payer les funérailles. Le soir tombe, rentre chez Mémé Houéfa.`); if (F.dedans) jouer(sceneSoir); } // déjà dans la cour : la famille est là
+    if (F.e.gagne >= but()) { passer('soir'); son('arret'); jouer(scenePoursuite); }
   });
   $('#slHistoireBtn')?.addEventListener('click', panneau);
   $('#btnHistoire')?.addEventListener('click', () => document.dispatchEvent(new Event('kv:favi'))); // hors de la ville : la fenêtre d'entrée (salon.js)

@@ -197,3 +197,17 @@
   .fc-haut { top: 6px; }
   .fc-pouvoirs { bottom: 8px; transform: scale(.8); transform-origin: right bottom; }
 }
+
+/* ---------- Les cinématiques (le chapitre 1 revu, 30/11) : les plans du film, en plein écran ---------- */
+.favi-cine { position: absolute; inset: 0; z-index: 29; overflow: hidden; background: #050608; opacity: 0; transition: opacity .7s ease; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.favi-cine[hidden] { display: none; }
+.favi-cine.vu { opacity: 1; }
+.favi-cine img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 1s ease; transform-origin: var(--ox, 50%) var(--oy, 50%); }
+.favi-cine img.la { opacity: 1; animation: faviLent 14s linear forwards; }
+@keyframes faviLent { from { transform: scale(1.02); } to { transform: scale(1.13); } }
+@media (orientation: landscape) { .favi-cine::after { content: ''; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 7.5vh 0 #000, inset 0 -7.5vh 0 #000; } }
+.fcn-legende { position: absolute; z-index: 1; left: 50%; bottom: calc(7.5vh + 22px); transform: translateX(-50%); width: min(820px, calc(100% - 32px)); margin: 0; text-align: center; color: #fff; font: 600 clamp(17px, 2.1vw, 23px)/1.4 var(--font-body); text-wrap: balance; text-shadow: 0 2px 14px rgba(0, 0, 0, .85), 0 0 2px rgba(0, 0, 0, .6); animation: faviEntre .5s ease-out; }
+.fcn-legende:empty { display: none; }
+.fcn-suite { position: absolute; z-index: 1; right: calc(var(--gutter) + 6px); top: calc(7.5vh + 14px); font: 600 12.5px/1 var(--font-body); color: rgba(255, 255, 255, .7); letter-spacing: .04em; opacity: 0; transition: opacity .4s; pointer-events: none; }
+.favi-cine.attend .fcn-suite { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .favi-cine img.la { animation: none; } }
