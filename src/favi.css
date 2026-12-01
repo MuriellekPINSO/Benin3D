@@ -160,7 +160,48 @@
 .fc-miroir { right: 88px; bottom: 88px; width: 56px; height: 56px; color: #bff3ff; }
 .fc-legba { right: 8px; bottom: 108px; width: 56px; height: 56px; color: #ffc98a; }
 .fc-p:not(.pret) svg { opacity: .55; }
-@media (pointer: coarse) { .fc-p kbd { display: none; } }
+@media (pointer: coarse) { .fc-p kbd { display: none; } .manette .fc-p kbd { display: block; } }
+/* À la manette seulement : LT change de cible. */
+.fc-aide-pad { display: none; position: absolute; right: 0; bottom: -20px; margin: 0; color: rgba(245, 230, 184, .8); font: 700 11px/1 var(--font-body); white-space: nowrap; }
+.manette .fc-aide-pad { display: block; }
+.manette .fc-pouvoirs:has(.fc-foudre[hidden]) .fc-aide-pad { display: none; }
+.fc-aide-pad kbd { margin-right: 4px; padding: 2px 5px; border-radius: 5px; border: 1px solid rgba(233, 196, 106, .45); background: #0d1018; color: #e9c46a; font: 800 10px/1 var(--font-mono); }
+
+/* Au-dessus de chaque ombre : les pouvoirs qui la chassent. Le Grand Arpenteur : son bouclier (trois crans) et ce qui l'ouvre. */
+.fc-badges { position: absolute; inset: 0; z-index: 7; pointer-events: none; overflow: hidden; }
+.fc-badge { position: fixed; left: 0; top: 0; display: flex; align-items: center; gap: 3px; padding: 3px 6px; border-radius: 999px; background: rgba(12, 10, 20, .78); box-shadow: 0 2px 10px rgba(0, 0, 0, .35); will-change: transform; transition: box-shadow .2s; }
+.fc-badge small { color: #f5e6b8; font: 800 10px/1 var(--font-body); }
+.fc-badge.bord { opacity: .9; }
+.fc-badge.bord::before { content: ''; position: absolute; left: 50%; top: 50%; width: 0; height: 0; border: 7px solid transparent; border-left: 11px solid #c9a2ff; transform: translate(-50%, -50%) rotate(var(--fl, 0rad)) translateX(calc(50% + 26px)); }
+.fc-badge.vise { box-shadow: 0 0 0 2px #ffd27a, 0 0 14px rgba(255, 210, 122, .6); }
+.fc-badge.vise::after { content: ''; position: absolute; left: 50%; bottom: -7px; transform: translateX(-50%); border: 5px solid transparent; border-top-color: #ffd27a; border-bottom: 0; }
+.fc-i { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; font-style: normal; }
+.fc-i svg { width: 14px; height: 14px; }
+.fc-i-foudre { color: #ffe08a; background: rgba(255, 224, 138, .16); }
+.fc-i-dan { color: #f0d4ff; background: rgba(211, 140, 255, .2); }
+.fc-i-miroir { color: #bff3ff; background: rgba(127, 233, 255, .18); }
+.fc-i-legba { color: #ffc98a; background: rgba(255, 179, 90, .18); }
+.fc-bouclier { display: inline-flex; align-items: center; gap: 3px; margin-right: 2px; color: #ff7a8a; }
+.fc-bouclier svg { width: 16px; height: 16px; }
+.fc-bouclier b { display: inline-flex; gap: 2px; }
+.fc-bouclier u { width: 5px; height: 9px; border-radius: 2px; background: #ff5a6a; }
+.fc-bouclier u.vide { background: rgba(255, 255, 255, .18); }
+.fc-badge.ouvert { background: rgba(60, 44, 6, .85); animation: fcOuvert .45s ease-in-out infinite alternate; }
+.fc-badge.ouvert .fc-i { width: 24px; height: 24px; }
+.fc-badge.ouvert .fc-i svg { width: 17px; height: 17px; }
+@keyframes fcOuvert { to { box-shadow: 0 0 0 2px #ffe08a, 0 0 18px rgba(255, 224, 138, .8); } }
+
+/* La première fois qu'une ombre paraît : qui elle est, ce qu'elle fait, ce qui la chasse. */
+.fc-fiche { position: absolute; z-index: 8; bottom: calc(var(--gutter) + 26px); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; width: max-content; max-width: min(560px, calc(100% - 32px)); padding: 8px 12px 8px 14px; border-radius: 14px; background: rgba(20, 10, 34, .86); color: #f5efe1; box-shadow: 0 8px 22px rgba(0, 0, 0, .3); pointer-events: none; transition: opacity .5s; }
+.fc-fiche[hidden] { display: none; }
+.fc-fiche.entre { animation: fcFiche .35s ease-out; }
+@keyframes fcFiche { from { opacity: 0; } }
+.fc-fiche.sort { opacity: 0; }
+.fc-fiche b { color: #e9c46a; font: 800 14px/1.2 var(--font-display); white-space: nowrap; }
+.fc-fiche > span { font: 600 13px/1.35 var(--font-body); }
+.fc-faible { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.fc-faible small { color: rgba(245, 239, 225, .75); font: 700 11px/1 var(--font-body); }
+@media (prefers-reduced-motion: reduce) { .fc-badge.ouvert, .fc-fiche.entre { animation: none; } }
 
 /* Tracer le cercle de Dan : le temps ralentit, les bords de l'écran prennent les couleurs du serpent. */
 .fc-trace { position: absolute; inset: 0; z-index: 6; pointer-events: none; opacity: 0; transition: opacity .25s; background: radial-gradient(ellipse at center, transparent 50%, rgba(40, 14, 70, .5)); box-shadow: inset 0 0 90px 10px rgba(160, 90, 255, .3); }
@@ -169,6 +210,9 @@
 #app.fc-tracer #scene { cursor: crosshair; }
 #app.favi-combat :is(.sl-agir, .sl-chat, .sl-touches) { visibility: hidden; } /* E, R, F changent de sens ; la discussion cachait la moitié du combat */
 #app.favi-combat #scene { cursor: pointer; }
+/* Pendant le combat, le haut de l'écran est aux ombres qui arrivent : le bandeau « En ville » laisse la place aux cauris. */
+#app.favi-combat .sl-haut { display: none; }
+@media (min-width: 721px) { #app.favi-combat .fc-haut { top: var(--gutter); } }
 
 /* Les petits mots qui montent (« Rythme ! »), l'éclair, la blessure. */
 .fc-flotte { position: fixed; z-index: 12; transform: translate(-50%, -50%); pointer-events: none; color: #fff; font: 800 15px/1 var(--font-display); text-shadow: 0 2px 10px rgba(0, 0, 0, .7); white-space: nowrap; animation: fcFlotte 1s ease-out forwards; }
@@ -192,6 +236,8 @@
   .fc-cauris { gap: 3px; }
   .fc-cauris i { width: 11px; height: 15px; }
   .fc-pouvoirs { right: 8px; bottom: 14px; transform: scale(.88); transform-origin: right bottom; }
+  .fc-fiche { top: calc(var(--sl-bandeau, 182px) + 62px); bottom: auto; left: 8px; transform: none; max-width: calc(100% - 84px); flex-wrap: wrap; gap: 4px 8px; } /* à gauche de la colonne d'icônes */
+  .fc-fiche > span:not(.fc-faible) { flex-basis: 100%; order: 3; font-size: 12px; }
 }
 @media (max-height: 520px) and (orientation: landscape) {
   .fc-haut { top: 6px; }

@@ -127,7 +127,7 @@ function creerInterface() {
     fiche: el('<div class="favi-fond" id="faviFiche" hidden role="dialog" aria-modal="true"><div class="favi-fiche panel"></div></div>'),
     vision: el('<div class="favi-vision-voile" id="faviVisionVoile" aria-hidden="true"></div>'),
     vignette: el('<div class="favi-vignette" aria-hidden="true"></div>'),
-    cine: el('<div class="favi-cine" id="faviCine" hidden><img alt=""><img alt=""><p class="fcn-legende" aria-live="polite"></p><small class="fcn-suite">Touche l’écran pour continuer</small></div>'),
+    cine: el('<div class="favi-cine" id="faviCine" hidden><img alt=""><img alt=""><p class="fcn-legende" aria-live="polite"></p><small class="fcn-suite" tabindex="0">Touche l’écran pour continuer<span class="tch"><span class="tc"></span><span class="tx"> · A</span><span class="tp"> · ✕</span></span></small></div>'),
   };
   F.ui.cine.addEventListener('click', () => F.cineSuite?.());
   // Clavier : 1 et 2 choisissent dans un dialogue, E ou Entrée prend le premier choix. Pris avant le salon (capture),

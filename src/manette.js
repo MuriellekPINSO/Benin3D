@@ -10,6 +10,7 @@ import { manetteSalon, salonActif } from './salon.js';
 import { manetteLancePierre, tirEnCours } from './lancepierre.js';
 import { SAISIE, saisieClavier, saisieManette } from './saisie.js';
 import { VR } from './casque-vr.js';
+import { manetteCombat } from './combat.js';
 
 // ---------- Manettes (Xbox, PlayStation, génériques), API Gamepad ----------
 // Reprise de 3D monde (Manette.ts) : lecture normalisée (PlayStation en mode brut
@@ -54,7 +55,9 @@ export function vibrer(type) {
 // De la plus haute à la plus basse : une fenêtre de choix s'ouvre par-dessus le menu, la fiche d'un métier par-dessus le
 // choix. Le menu « Ma vie », les gestes, la garde-robe, les fiches des commerces, la carte et le compte n'y étaient pas :
 // on ne pouvait ni y choisir ni en sortir sans la souris (Murielle et Carlos, 26/10).
-const PANNEAUX = ['#metierFiche', '#choix', '#compte', '#momo', '#vieFiche', '#garderobe', '#carteGrande', '#vieTirage', '#salon', '#vieHud.ouvert', '#slActions.ouvert', '#accueil', '#boutique', '#mode', '#evenement', '#jeuPause', '#jeuFin', '#jeuClassement', '#jeuDefi', '#jeuMenu', '#offrePub', '#reel', '.salle-jeux']; // .salle-jeux : la liste des jeux des créateurs (salle-jeux.js), à la manette comme dans le casque
+// L'histoire du Favi (favi.js) d'abord : sa fiche, le dialogue (A prend la réponse marquée), la cinématique (A continue).
+// Sans eux, à la manette, on restait bloqué sur la première réplique de Mémé (testeur, 01/12).
+const PANNEAUX = ['#faviFiche', '#faviDlg', '#faviCine', '#metierFiche', '#choix', '#compte', '#momo', '#vieFiche', '#garderobe', '#carteGrande', '#vieTirage', '#salon', '#vieHud.ouvert', '#slActions.ouvert', '#accueil', '#boutique', '#mode', '#evenement', '#jeuPause', '#jeuFin', '#jeuClassement', '#jeuDefi', '#jeuMenu', '#offrePub', '#reel', '.salle-jeux']; // .salle-jeux : la liste des jeux des créateurs (salle-jeux.js), à la manette comme dans le casque
 const FERMER = '.sj-fermer, .bq-x, .op-x, #reelFermer, #jpReprendre, #jmRetour, #acPasser, #chAnnuler, #slFermer, #grFermer, #vfFermer, #vhReprendre, #slGestesFermer, #cgFermer, #jcFermer, #jdFermer, #modeFermer, #compteFermer, .momo-fermer, #evAnnuler';
 // Le premier bouton où poser le focus en ouvrant : la ligne de Zém Run, « Reprendre », « Rejouer », les tuiles du menu…
 const FAVORIS = '.sj-jouer, .sj-carte, .jm-ligne, #jpReprendre, #jfRejouer, #slCreer, #vtCommencer, .vh-tuile, .ac-mode';
@@ -143,7 +146,10 @@ export function majManette(dt) {
     manetteLancePierre({ dt, lx, ly, rx, ry, rt, a: !!enfonce[brut(0)], aAppui: appuye(0), b: appuye(1), start: appuye(9) });
   } else if (salonActif()) {
     M.sens = '';
-    manetteSalon({ lx, ly, rx, ry, rt, lt, court: !!enfonce[5], tenus: [!!enfonce[brut(0)], !!enfonce[brut(2)], !!enfonce[brut(1)]], lb: appuye(4), a: appuye(0), b: appuye(1), x: appuye(2), y: appuye(3), select: appuye(8), start: appuye(9), ps }); // ps : les boutons s'affichent ✕ □ ○
+    const m = { lx, ly, rx, ry, rt, lt, court: !!enfonce[5], tenus: [!!enfonce[brut(0)], !!enfonce[brut(2)], !!enfonce[brut(1)]], lb: appuye(4), a: appuye(0), b: appuye(1), x: appuye(2), y: appuye(3), select: appuye(8), start: appuye(9), ps }; // ps : les boutons s'affichent ✕ □ ○
+    // Le combat du Favi (combat.js) prend les boutons et les gâchettes ; les sticks font toujours marcher Koffi.
+    if (manetteCombat(m)) Object.assign(m, { a: false, b: false, x: false, y: false, select: false, rt: 0, lt: 0, tenus: [false, false, false] });
+    manetteSalon(m);
   } else if (JEU.actif && JEU.etat && !JEU.fini) {
     M.sens = '';
     const st = JEU.etat;

@@ -6,6 +6,7 @@ import { personne } from './discussions.js';
 import { camera, canvas, scene } from './scene.js';
 import { AUDIO, audioCtx } from './audio.js';
 import { lampeIci } from './interieurs.js';
+import { SAISIE } from './saisie.js';
 
 // ---------- Le Favi : le combat de la ligne ----------
 // La nuit du chapitre 1, au bout de la ligne Vo de Cadjèhoun, les ombres de Sossa sortent de la nuit : des arpenteurs
@@ -20,6 +21,11 @@ import { lampeIci } from './interieurs.js';
 // Le rythme : la cloche (gankogui) et les tambours jouent ; la foudre tombée sur le temps frappe deux fois plus fort et
 // remplit la transe ; transe pleine, la foudre suivante est la tempête de Hevioso. Rester sur la ligne rend l'àcɛ (la
 // force du cercle de Dan) et le souffle (les cauris).
+// Le 01/12 (retours d'un testeur) : jouable à la manette (RT foudre, X Dan, B miroir, A Legba, LT changer de cible) ; un
+// cercle d'or montre l'ombre que la foudre va frapper ; au-dessus de chaque ombre, les pouvoirs qui la chassent ; le miroir
+// tient plus longtemps et sa parade parfaite (levé juste avant le coup, quand les mains du jeteur s'allument) renvoie la
+// malédiction deux fois plus fort ; le bouclier du Grand Arpenteur s'ouvre avec Dan OU avec ses propres malédictions
+// renvoyées : les pouvoirs s'enchaînent (Dan + Hevioso, Mami Wata + Hevioso).
 // Le vodoun n'est jamais le méchant : les ombres sont l'avidité de Sossa, elles ne meurent pas, elles retournent à la
 // lumière. Quatre vagues : Hevioso, puis Dan, puis Mami Wata et Legba, puis le Grand Arpenteur, que la foudre ne touche
 // que si Dan le tient. Perdre (la ligne éteinte, ou plus de souffle) fait rejouer la vague.
@@ -35,8 +41,27 @@ const ICONES = {
   legba: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18"/><path d="m16.5 7.5 3 4.5-3 4.5M7.5 7.5l-3 4.5 3 4.5"/></svg>',
 };
 const NOMS = { foudre: 'Foudre de Hevioso', dan: 'Cercle de Dan', miroir: 'Miroir de Mami Wata', legba: 'Pas de Legba' };
-const TOUCHES = { foudre: 'Clic · F', dan: 'E', miroir: 'R', legba: 'Espace' };
-const RECHARGE = { foudre: .42, dan: 1.2, miroir: 4.5, legba: 2.4 };
+// [clavier, Xbox, PlayStation] ; la feuille de style montre celle de la dernière saisie (saisie.js).
+const TOUCHES = { foudre: ['Clic · F', 'RT', 'R2'], dan: ['E', 'X', '□'], miroir: ['R', 'B', '○'], legba: ['Espace', 'A', '✕'], cible: ['', 'LT', 'L2'] };
+const kbdP = k => `<kbd class="tch"><span class="tc">${TOUCHES[k][0]}</span><span class="tx">${TOUCHES[k][1]}</span><span class="tp">${TOUCHES[k][2]}</span></kbd>`;
+const toucheTexte = k => TOUCHES[k][SAISIE.manette ? (SAISIE.ps ? 2 : 1) : 0];
+const RECHARGE = { foudre: .42, dan: 1.2, miroir: 3.6, legba: 2.4 };
+const MIROIR_DUREE = 2.2, PARADE = .35; // le miroir tient 2,2 s ; levé moins de 0,35 s avant le coup : parade parfaite
+const PREPARE = .6; // les mains du jeteur s'allument 0,6 s avant qu'il jette
+// Ce qui chasse chaque ombre : montré au-dessus d'elle, et la première fois qu'elle paraît.
+const FICHES = {
+  arpenteur: { nom: 'Arpenteur', quoi: 'Plante des bornes qui vident la ligne.', faible: ['foudre', 'dan'] },
+  jeteur: { nom: 'Jeteur', quoi: 'Jette des malédictions : ses mains s’allument juste avant.', faible: ['miroir', 'foudre'] },
+  grand: { nom: 'Grand Arpenteur', quoi: 'Son bouclier arrête la foudre. Dan le tient, ou le miroir lui renvoie ses malédictions : le bouclier s’ouvre.', faible: ['dan', 'miroir', 'foudre'] },
+};
+const ICONE_BOUCLIER = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M12 3 4.5 6v5.5c0 4.6 3.1 8.2 7.5 9.5 4.4-1.3 7.5-4.9 7.5-9.5V6z"/></svg>';
+// Ce que dit Mémé selon qu'on joue au doigt, à la souris ou à la manette.
+const COMMENT = {
+  foudre: () => (SAISIE.manette ? `appuie sur ${toucheTexte('foudre')}` : coarse ? 'touche une ombre' : 'clique sur une ombre (ou F)'),
+  dan: () => (SAISIE.manette ? `Appuie sur ${toucheTexte('dan')} : il s’enroule autour de l’ombre marquée d’or et de ses voisines` : coarse ? 'Touche le serpent, puis trace un cercle autour d’eux' : 'Appuie sur E, puis trace un cercle autour d’eux'),
+  miroir: () => (coarse && !SAISIE.manette ? 'touche le miroir de Mami Wata' : `lève le miroir de Mami Wata (${toucheTexte('miroir')})`),
+  legba: () => (coarse && !SAISIE.manette ? 'La croix' : toucheTexte('legba')),
+};
 
 // Les vagues. `t` : secondes après le début de la vague ; `groupe` : ils marchent ensemble vers le même endroit.
 const VAGUES = [
@@ -44,7 +69,7 @@ const VAGUES = [
     pouvoirs: ['foudre'],
     intro: [
       ['Les voilà. Les ombres de Sossa : des arpenteurs. Ils plantent des bornes sur la ligne, et chaque borne la vide.', 'Que dois-je faire ?'],
-      [`Cette nuit, je te prête ce que les vodoun m’ont donné. Hevioso d’abord : ${coarse ? 'touche' : 'clique sur'} une ombre ou une borne, et la foudre tombe.`, 'Hevioso, avec moi.'],
+      [() => `Cette nuit, je te prête ce que les vodoun m’ont donné. Hevioso d’abord : ${COMMENT.foudre()}, et sa foudre tombe sur l’ombre marquée d’or. Au-dessus de chaque ombre, je te montre ce qui la chasse.`, 'Hevioso, avec moi.'],
     ],
     ennemis: [{ type: 'arpenteur', t: 0 }, { type: 'arpenteur', t: 3.5 }, { type: 'arpenteur', t: 7 }],
   },
@@ -52,15 +77,15 @@ const VAGUES = [
     pouvoirs: ['foudre', 'dan'],
     intro: [
       ['Ils viennent en groupe. Trop nombreux pour la foudre.', 'Alors quoi ?'],
-      [`Ton bracelet, c’est Dan, le serpent arc-en-ciel. ${coarse ? 'Touche le serpent' : 'Appuie sur E'}, puis trace un cercle autour d’eux. Quand le serpent se mord la queue, rien ne sort du cercle.`, 'Dan, avec moi.'],
+      [() => `Ton bracelet, c’est Dan, le serpent arc-en-ciel. ${COMMENT.dan()}. Quand le serpent se mord la queue, rien ne sort du cercle.`, 'Dan, avec moi.'],
     ],
     ennemis: Array.from({ length: 6 }, (_, i) => ({ type: 'arpenteur', t: i * .35, groupe: 1 })),
   },
   {
     pouvoirs: ['foudre', 'dan', 'miroir', 'legba'],
     intro: [
-      [`Ceux-là jettent des malédictions. ${coarse ? 'Le miroir' : 'R : le miroir'} de Mami Wata les renvoie à qui les a jetées.`, 'Et s’ils sont trop près ?'],
-      [`${coarse ? 'La croix' : 'Espace'} : Legba t’ouvre un passage, et laisse un carrefour derrière toi pour les tromper. Et reste près de la ligne : elle te rend tes forces.`, 'Compris, Mémé.'],
+      [() => `Ceux-là jettent des malédictions. Quand leurs mains s’allument, ${COMMENT.miroir()} : la malédiction repart vers qui l’a jetée. Levé juste avant le coup, il la renvoie deux fois plus fort.`, 'Et s’ils sont trop près ?'],
+      [() => `${COMMENT.legba()} : Legba t’ouvre un passage, et laisse un carrefour derrière toi pour les tromper. Et reste près de la ligne : elle te rend tes forces.`, 'Compris, Mémé.'],
     ],
     ennemis: [{ type: 'jeteur', t: 0 }, { type: 'jeteur', t: 1.2 }, { type: 'jeteur', t: 2.4 }, { type: 'arpenteur', t: 6 }, { type: 'arpenteur', t: 11 }],
   },
@@ -68,7 +93,7 @@ const VAGUES = [
     pouvoirs: ['foudre', 'dan', 'miroir', 'legba'], boss: true,
     intro: [
       ['Le Grand Arpenteur. Il veut couper la ligne à sa source, là où elle brille.', 'Je l’arrête.'],
-      ['La foudre glisse sur lui. Que Dan le tienne d’abord, dans son cercle : alors Hevioso frappera.', 'Dan, puis Hevioso.'],
+      ['Son bouclier arrête la foudre. Deux façons de l’ouvrir : que Dan le tienne dans son cercle, ou renvoie-lui ses propres malédictions avec le miroir. Alors Hevioso frappera.', 'Dan ou le miroir, puis Hevioso.'],
     ],
     ennemis: [{ type: 'grand', t: 0 }, { type: 'jeteur', t: 5 }, { type: 'arpenteur', t: 9 }, { type: 'jeteur', t: 15 }, { type: 'arpenteur', t: 20 }],
   },
@@ -233,6 +258,9 @@ function sfx(nom, fort = 1) {
   else if (nom === 'borne') { bip('sine', 75, 45, .35, .4); bruit(.15, 'lowpass', 500, 150, .5); bip('sawtooth', 233, 220, .5, .025, .05); }
   else if (nom === 'casse') { bruit(.25, 'bandpass', 1800, 600, .5); bip('square', 330, 200, .12, .04); }
   else if (nom === 'nait') bip('sawtooth', 62, 90, .6, .04);
+  else if (nom === 'prepare') { bip('sawtooth', 140, 420, PREPARE, .025); bip('sine', 280, 840, PREPARE, .03); }
+  else if (nom === 'parade') { [1047, 1319, 1568, 2093].forEach((f, i) => bip('triangle', f, f, .5, .07, i * .03)); bruit(.3, 'highpass', 3000, 5000, .25); }
+  else if (nom === 'brise') { bruit(.5, 'bandpass', 2400, 400, .6); bip('square', 440, 110, .4, .06); bip('sine', 880, 220, .5, .05, .05); }
   else if (nom === 'bouclier') { bip('square', 220, 200, .12, .05); bip('square', 330, 300, .12, .04, .04); }
 }
 
@@ -241,12 +269,13 @@ function creerUI() {
   if (C.ui) return C.ui;
   const app = document.getElementById('app'), el = html => { const t = document.createElement('template'); t.innerHTML = html.trim(); const n = t.content.firstChild; app.append(n); return n; };
   const haut = el(`<div class="fc-haut" hidden aria-live="polite"><div class="fc-cauris" aria-label="Ton souffle">${'<i></i>'.repeat(5)}</div><div class="fc-ligne"><small>Ligne de Cadjèhoun</small><span class="fc-barre"><i></i></span></div><div class="fc-vagues" aria-label="Vagues">${'<i></i>'.repeat(VAGUES.length)}</div></div>`);
-  const pouvoirs = el(`<div class="fc-pouvoirs" hidden>${Object.keys(ICONES).map(k => `<button type="button" class="fc-p fc-${k}" data-p="${k}" hidden aria-label="${NOMS[k]} (${TOUCHES[k]})" title="${NOMS[k]} (${TOUCHES[k]})">${ICONES[k]}<kbd>${TOUCHES[k]}</kbd><span class="fc-nom">${NOMS[k]}</span></button>`).join('')}</div>`);
+  const pouvoirs = el(`<div class="fc-pouvoirs" hidden>${Object.keys(ICONES).map(k => `<button type="button" class="fc-p fc-${k}" data-p="${k}" hidden aria-label="${NOMS[k]} (${TOUCHES[k][0]})" title="${NOMS[k]} (${TOUCHES[k][0]})">${ICONES[k]}${kbdP(k)}<span class="fc-nom">${NOMS[k]}</span></button>`).join('')}<p class="fc-aide-pad">${kbdP('cible')} changer de cible</p></div>`);
+  const badges = el('<div class="fc-badges" aria-hidden="true"></div>'), fiche = el('<div class="fc-fiche" hidden aria-live="polite"></div>');
   const trace = el(`<div class="fc-trace" aria-hidden="true"><p>${coarse ? 'Trace un cercle autour des ombres avec ton doigt. Touche encore le serpent : il s’enroule autour de toi.' : 'Trace un cercle autour des ombres (clic maintenu). E encore : le serpent s’enroule autour de toi. Échap : annuler.'}</p></div>`);
   const touche = el('<div class="fc-touche" aria-hidden="true"></div>'), eclair = el('<div class="fc-eclair" aria-hidden="true"></div>');
   pouvoirs.querySelectorAll('[data-p]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); bouton(b.dataset.p); }));
   pouvoirs.addEventListener('pointerdown', e => e.stopPropagation()); // pas de rotation de la caméra en touchant un pouvoir
-  return (C.ui = { haut, pouvoirs, trace, touche, eclair, b: Object.fromEntries([...pouvoirs.querySelectorAll('[data-p]')].map(b => [b.dataset.p, b])), cauris: [...haut.querySelectorAll('.fc-cauris i')], vagues: [...haut.querySelectorAll('.fc-vagues i')], barre: haut.querySelector('.fc-barre') });
+  return (C.ui = { haut, pouvoirs, trace, touche, eclair, badges, fiche, b: Object.fromEntries([...pouvoirs.querySelectorAll('[data-p]')].map(b => [b.dataset.p, b])), cauris: [...haut.querySelectorAll('.fc-cauris i')], vagues: [...haut.querySelectorAll('.fc-vagues i')], barre: haut.querySelector('.fc-barre') });
 }
 function majUI() {
   const U = C.ui; if (!U) return;
@@ -270,6 +299,43 @@ function flotte(texte, x, y, z, classe = '') {
   document.getElementById('app').append(d); setTimeout(() => d.remove(), 1000);
 }
 function astuce(id, texte) { if (C.astuce.has(id)) return; C.astuce.add(id); C.o.ligne?.(texte); }
+const icones = l => l.map(k => `<i class="fc-i fc-i-${k}">${ICONES[k]}</i>`).join('');
+/** La première fois qu'une ombre paraît : son nom, ce qu'elle fait, ce qui la chasse (sans arrêter le combat). */
+function presenter(type) {
+  if (C.vus.has(type)) return; C.vus.add(type);
+  const F = FICHES[type], U = C.ui; clearTimeout(C.ficheT);
+  U.fiche.innerHTML = `<b>${F.nom}</b><span>${F.quoi}</span><span class="fc-faible">${type === 'grand' ? `${icones(['dan'])}<small>ou</small>${icones(['miroir'])}<small>puis</small>${icones(['foudre'])}` : icones(F.faible.filter(k => C.pouvoirs.has(k)))}</span>`;
+  U.fiche.hidden = false; U.fiche.classList.remove('sort'); void U.fiche.offsetWidth; U.fiche.classList.add('entre');
+  C.ficheT = setTimeout(() => { U.fiche.classList.add('sort'); C.ficheT = setTimeout(() => { U.fiche.hidden = true; }, 500); }, 6000);
+}
+/** Au-dessus de chaque ombre : ce qui la chasse. Le Grand Arpenteur montre son bouclier (et ce qui l'ouvre), puis la foudre. */
+function majBadges() {
+  const r = canvas.getBoundingClientRect(), vise = cibleActuelle();
+  // Le bord du haut : sous les cauris et la ligne (en portrait, ils descendent bien plus bas qu'en paysage).
+  const haut = Math.min(.7, 1 - 2 * ((C.ui.haut.getBoundingClientRect().bottom + 34 - r.top) / r.height));
+  for (const E of C.ennemis) {
+    if (!E.badge) { E.badge = document.createElement('div'); C.ui.badges.append(E.badge); }
+    const d = E.badge, cache = E.etat === 'meurt' || E.etat === 'nait' || C.pause;
+    const ouvert = E.lie > 0 || E.brise > 0;
+    const faible = FICHES[E.type].faible.filter(k => C.pouvoirs.has(k)); // seulement les pouvoirs déjà reçus (vague 1 : la foudre)
+    const cle = E.type === 'grand' ? (ouvert ? 'g-ouvert' : `g-${E.bouclierPv}`) : `${E.type}-${faible.join()}`;
+    if (d.dataset.cle !== cle) {
+      d.dataset.cle = cle; d.className = `fc-badge fc-b-${E.type}${ouvert ? ' ouvert' : ''}`;
+      d.innerHTML = E.type !== 'grand' ? icones(faible)
+        : ouvert ? `${icones(['foudre'])}<small>Frappe !</small>`
+          : `<span class="fc-bouclier">${ICONE_BOUCLIER}<b>${'<u></u>'.repeat(E.bouclierPv)}${'<u class="vide"></u>'.repeat(3 - E.bouclierPv)}</b></span>${icones(['dan'])}<small>ou</small>${icones(['miroir'])}`;
+    }
+    d.classList.toggle('vise', E === vise);
+    if (cache) { d.style.display = 'none'; continue; }
+    const v = ombresTmp.set(E.x, sol(E.x, E.z) + 2.25 * E.T.taille + (E.lie > 0 ? .35 : 0), E.z).project(camera);
+    // Hors de l'écran (ou derrière la caméra) : le signe reste au bord, avec une flèche vers l'ombre qui arrive.
+    let x = v.x, y = v.y; const derriere = v.z > 1; if (derriere) { x = -x; y = -y; }
+    const bord = derriere || x < -.86 || x > .86 || y < -.82 || y > haut;
+    if (bord) { const k = Math.min(.86 / Math.max(Math.abs(x), 1e-3), (y > 0 ? haut : .82) / Math.max(Math.abs(y), 1e-3)); x *= Math.min(1, k); y *= Math.min(1, k); if (derriere && Math.hypot(x, y) < .5) { const a = Math.atan2(y, x) || -Math.PI / 2; x = Math.cos(a) * .82; y = Math.max(-.82, Math.min(haut, Math.sin(a) * .82)); } }
+    d.classList.toggle('bord', bord); if (bord) d.style.setProperty('--fl', `${Math.atan2(-y, x).toFixed(3)}rad`);
+    d.style.display = ''; d.style.transform = `translate(${(r.left + (x + 1) / 2 * r.width).toFixed(1)}px, ${(r.top + (1 - y) / 2 * r.height).toFixed(1)}px) translate(-50%, ${bord ? '-50%' : '-100%'})`;
+  }
+}
 
 // ---------- La ligne : ses points, la distance qui y mène ----------
 function preparerLigne(pts) {
@@ -346,7 +412,8 @@ function creerOmbre(type, x, z, groupe) {
     bouclier.position.y = 1.25; bouclier.scale.set(1, 1.45, 1); bouclier.material.opacity = .16; g.add(bouclier);
   }
   g.position.set(x, sol(x, z), z); scene.add(g);
-  const E = { type, T, g, modele, mat, pv: T.pv, x, z, cap: 0, etat: 'nait', t: 0, chemin: [], borne, bouclier, groupe, lie: 0, recharge: 1.5 + Math.random() * 1.5, flash: 0, vx: 0, vz: 0, recul: null, place: undefined, ancre: null };
+  const E = { type, T, g, modele, mat, pv: T.pv, x, z, cap: 0, etat: 'nait', t: 0, chemin: [], borne, bouclier, bouclierPv: 3, brise: 0, groupe, lie: 0, recharge: 1.5 + Math.random() * 1.5, flash: 0, vx: 0, vz: 0, recul: null, place: undefined, ancre: null };
+  presenter(type);
   modele.scale.y = .01;
   sfx('nait'); emettre(C.fumee, x, sol(x, z) + .3, z, 16, { couleur: '#1b0a26', vitesse: 1.2, vie: 1.4, taille: 1.6, monte: .8 });
   C.ennemis.push(E);
@@ -370,16 +437,29 @@ function casserBorne(B) {
   sfx('casse'); emettre(C.lumiere, B.x, B.y + .5, B.z, 26, { couleur: '#7fe9ff', vitesse: 4, vie: .9, taille: .5, gravite: 4 }); emettre(C.lumiere, B.x, B.y + .3, B.z, 14, { couleur: '#ffd27a', vitesse: 1.5, vie: 1.4, taille: .7, monte: 1.4 });
   C.effets.push({ t: 0, d: .5, f: (k) => { B.m.scale.setScalar((1 - k) * B.m.scale.x || .001); B.anneau.material.opacity = .55 * (1 - k); }, fin: () => { scene.remove(B.m, B.anneau); B.anneau.material.dispose(); } });
 }
-function toucher(E, dmg, { force = false, de = null } = {}) {
+function toucher(E, dmg, { force = false, de = null, combo = false } = {}) {
   if (E.etat === 'meurt' || E.etat === 'nait') return false;
-  if (E.T.bouclier && E.lie <= 0 && !force) { // le Grand Arpenteur : la foudre glisse sur lui tant que Dan ne le tient pas
-    sfx('bouclier'); E.bouclier.material.uniforms.uA.value = .6; flotte('Dan d’abord !', E.x, sol(E.x, E.z) + 2.6, E.z, 'fc-non');
-    astuce('bouclier', 'La foudre glisse sur le Grand Arpenteur : enferme-le d’abord dans le cercle de Dan.'); return false;
+  if (E.T.bouclier && E.lie <= 0 && !(E.brise > 0) && !force) { // le Grand Arpenteur : la foudre glisse sur son bouclier fermé
+    sfx('bouclier'); E.bouclier.material.uniforms.uA.value = .6; flotte('Bouclier : Dan ou miroir d’abord !', E.x, sol(E.x, E.z) + 2.6, E.z, 'fc-non');
+    astuce('bouclier', 'La foudre glisse sur le Grand Arpenteur : enferme-le dans le cercle de Dan, ou renvoie-lui ses malédictions avec le miroir.'); return false;
+  }
+  if (combo && (E.lie > 0 || E.brise > 0) && !E.comboDit) { // Dan ou Mami Wata ont ouvert la voie à Hevioso
+    E.comboDit = true; dmg *= E.T.bouclier ? 1.5 : 1; flotte(E.lie > 0 ? 'Dan + Hevioso !' : 'Mami Wata + Hevioso !', E.x, sol(E.x, E.z) + 2.9, E.z, 'fc-or fc-grand');
   }
   E.pv -= dmg; E.flash = 1;
   if (de) { const dx = E.x - de[0], dz = E.z - de[1], l = Math.hypot(dx, dz) || 1; E.recul = { vx: dx / l * 5, vz: dz / l * 5, t: .18 }; }
   if (E.pv <= 0) liberer(E);
   return true;
+}
+/** Une malédiction renvoyée frappe le bouclier fermé du Grand Arpenteur : trois coups (deux pour une parade parfaite) l'ouvrent 6 s. */
+function abimerBouclier(E, n) {
+  E.bouclierPv = Math.max(0, E.bouclierPv - n); E.bouclier.material.uniforms.uA.value = .9; E.flash = .6;
+  const y = sol(E.x, E.z);
+  if (E.bouclierPv > 0) { sfx('bouclier'); flotte(`Bouclier ${E.bouclierPv}/3`, E.x, y + 2.8, E.z, 'fc-bleu'); return; }
+  E.brise = 6; E.bouclierPv = 3; sfx('brise');
+  flotte('Bouclier brisé ! Hevioso, maintenant !', E.x, y + 2.9, E.z, 'fc-or fc-grand');
+  emettre(C.lumiere, E.x, y + 1.3, E.z, 40, { couleur: '#ff5a6a', vitesse: 5, vie: .8, taille: .5, gravite: 3, etale: .9 });
+  emettre(C.lumiere, E.x, y + 1.3, E.z, 20, { couleur: '#7fe9ff', vitesse: 3, vie: .7, taille: .4 });
 }
 /** L'ombre retourne à la lumière : elle se dissout en or, sa borne tombe et disparaît. */
 function liberer(E) {
@@ -392,13 +472,16 @@ function liberer(E) {
   C.stats.liberes = (C.stats.liberes || 0) + 1;
 }
 function retirerOmbre(E) {
+  E.badge?.remove(); E.badge = null; if (C.cibleFixe === E) C.cibleFixe = null;
   scene.remove(E.g); E.modele.userData.liberer?.(); E.mat.dispose(); E.g.traverse(o => { if (o.isSprite || (o.isMesh && o.material !== E.mat && o.material !== M.matBorne)) o.material.dispose(); });
 }
 function majOmbres(dt) {
   const S = C.o.S, lent = dt * C.lent, leurre = C.leurre;
   for (const E of C.ennemis) {
     E.t += lent; E.flash = Math.max(0, E.flash - dt * 5); E.mat.userData.u.uFlash.value = E.flash * .9;
-    if (E.bouclier) { const u = E.bouclier.material.uniforms; E.bouclier.visible = E.lie <= 0 && E.etat !== 'meurt'; u.uT.value = C.t; u.uA.value += (.16 - u.uA.value) * Math.min(1, dt * 4); }
+    if (E.brise > 0) { E.brise -= dt; if (E.brise <= 0) { E.brise = 0; flotte('Le bouclier revient', E.x, sol(E.x, E.z) + 2.8, E.z, 'fc-non'); } }
+    if (E.lie <= 0 && !(E.brise > 0)) E.comboDit = false; // la voie refermée : la prochaine ouverture sera redite
+    if (E.bouclier) { const u = E.bouclier.material.uniforms; E.bouclier.visible = E.lie <= 0 && !(E.brise > 0) && E.etat !== 'meurt'; u.uT.value = C.t; u.uA.value += (.16 - u.uA.value) * Math.min(1, dt * 4); }
     const y = sol(E.x, E.z);
     if (E.etat === 'nait') { // sort de sa flaque
       const k = Math.min(1, E.t / .9); E.modele.scale.y = E.T.taille * Math.max(.01, k * k * (3 - 2 * k));
@@ -412,7 +495,7 @@ function majOmbres(dt) {
     }
     if (E.recul) { E.x += E.recul.vx * dt; E.z += E.recul.vz * dt; E.recul.t -= dt; if (E.recul.t <= 0) E.recul = null; }
     if (E.lie > 0) { // tenu par Dan : immobile, un peu soulevé
-      E.lie -= dt; E.g.position.set(E.x, y + .35 + .05 * Math.sin(C.t * 9), E.z); E.modele.userData.jouer?.('idle'); E.modele.userData.allure?.(0);
+      E.lie -= dt; if (E.charge) { E.charge.visible = false; E.chargeSon = false; } E.g.position.set(E.x, y + .35 + .05 * Math.sin(C.t * 9), E.z); E.modele.userData.jouer?.('idle'); E.modele.userData.allure?.(0);
       if (E.lien) { E.lien.visible = true; E.lien.rotation.y += dt * 3; E.lien.material.opacity = .5 + .3 * Math.sin(C.t * 10); }
       continue;
     }
@@ -451,11 +534,11 @@ function majOmbres(dt) {
       const dx = E.ancre[0] - E.x, dz = E.ancre[1] - E.z, da = Math.hypot(dx, dz);
       if (da > .5) { v = E.T.vitesse; E.x += dx / da * v * lent; E.z += dz / da * v * lent; }
       E.cap = Math.atan2(cible[0] - E.x, cible[1] - E.z);
-      if (d < 18) { E.recharge -= lent; if (E.recharge <= 0) { E.recharge = E.T.jette * (.8 + Math.random() * .4); jeter(E, cible); } }
+      if (d < 18) { E.recharge -= lent; preparer(E); if (E.recharge <= 0) { E.recharge = E.T.jette * (.8 + Math.random() * .4); jeter(E, cible); } }
     }
     if (E.type === 'grand' && E.etat === 'garde') { // et lui aussi jette : trois malédictions en éventail
       const cible = leurre ? [leurre.x, leurre.z] : [S.x, S.z];
-      if (Math.hypot(cible[0] - E.x, cible[1] - E.z) < 16) { E.recharge -= lent; if (E.recharge <= 0) { E.recharge = E.T.jette; for (const a of [-.32, 0, .32]) jeter(E, cible, a); } }
+      if (Math.hypot(cible[0] - E.x, cible[1] - E.z) < 16) { E.recharge -= lent; preparer(E); if (E.recharge <= 0) { E.recharge = E.T.jette; for (const a of [-.32, 0, .32]) jeter(E, cible, a); } }
     }
     E.g.position.set(E.x, y, E.z); E.g.rotation.y += Math.atan2(Math.sin(E.cap - E.g.rotation.y), Math.cos(E.cap - E.g.rotation.y)) * Math.min(1, dt * 8);
     const anim = v > .1 ? 'marche' : E.etat === 'plante' ? 'parle' : 'idle';
@@ -466,7 +549,16 @@ function majOmbres(dt) {
 }
 
 // ---------- Les malédictions : des boules violettes qui suivent Koffi (un peu) ----------
+/** Les mains s'allument avant le jet : c'est le moment de lever le miroir (la parade). */
+function preparer(E) {
+  const k = 1 - E.recharge / PREPARE;
+  if (E.recharge > PREPARE) { if (E.charge) E.charge.visible = false; return; }
+  if (!E.charge) { E.charge = new THREE.Sprite(new THREE.SpriteMaterial({ map: texLueur(), color: '#d07bff', blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })); E.charge.position.set(0, 1.75 * E.T.taille, .3); E.g.add(E.charge); }
+  if (!E.charge.visible || !E.chargeSon) { E.charge.visible = true; E.chargeSon = true; sfx('prepare'); }
+  E.charge.scale.setScalar((.4 + 1.1 * k) * E.T.taille); E.charge.material.opacity = .5 + .5 * k;
+}
 function jeter(E, cible, ecart = 0) {
+  if (E.charge) E.charge.visible = false; E.chargeSon = false;
   const y = sol(E.x, E.z) + 1.5 * E.T.taille, a = Math.atan2(cible[0] - E.x, cible[1] - E.z) + ecart;
   const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: texLueur(), color: '#b04bff', blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })); m.scale.setScalar(.75); m.position.set(E.x, y, E.z); scene.add(m);
   C.sorts.push({ m, x: E.x, y, z: E.z, vx: Math.sin(a) * 6.5, vz: Math.cos(a) * 6.5, vie: 4.2, source: E, renvoye: false });
@@ -476,7 +568,10 @@ function majSorts(dt) {
   const S = C.o.S, lent = dt * C.lent;
   for (let i = C.sorts.length - 1; i >= 0; i--) {
     const B = C.sorts[i]; B.vie -= lent;
-    if (!B.renvoye) { // il vise Koffi, ou le carrefour de Legba
+    if (B.renvoye && B.source && B.source.etat !== 'meurt') { // renvoyée : elle retourne à qui l'a jetée
+      const s = B.source, a = Math.atan2(s.x - B.x, s.z - B.z), b = Math.atan2(B.vx, B.vz), v = Math.hypot(B.vx, B.vz), d = Math.atan2(Math.sin(a - b), Math.cos(a - b)), nb = b + THREE.MathUtils.clamp(d, -5 * lent, 5 * lent);
+      B.vx = Math.sin(nb) * v; B.vz = Math.cos(nb) * v;
+    } else if (!B.renvoye) { // il vise Koffi, ou le carrefour de Legba
       const c = C.leurre ? [C.leurre.x, C.leurre.z] : [S.x, S.z], a = Math.atan2(c[0] - B.x, c[1] - B.z), b = Math.atan2(B.vx, B.vz);
       const v = Math.hypot(B.vx, B.vz), d = Math.atan2(Math.sin(a - b), Math.cos(a - b)), nb = b + THREE.MathUtils.clamp(d, -1.5 * lent, 1.5 * lent);
       B.vx = Math.sin(nb) * v; B.vz = Math.cos(nb) * v;
@@ -486,13 +581,21 @@ function majSorts(dt) {
     if (Math.random() < dt * 30) emettre(C.lumiere, B.x, B.y, B.z, 1, { couleur: B.renvoye ? '#7fe9ff' : '#9a3bff', vitesse: .3, vie: .45, taille: .35 });
     let fini = B.vie <= 0;
     if (!fini && B.renvoye) { // renvoyé par le miroir : il frappe les ombres
-      for (const E of C.ennemis) if (E.etat !== 'meurt' && E.etat !== 'nait' && Math.hypot(E.x - B.x, E.z - B.z) < .9 * E.T.taille) { if (!toucher(E, 2, { de: [B.x, B.z] })) { /* bouclier */ } fini = true; break; }
+      for (const E of C.ennemis) if (E.etat !== 'meurt' && E.etat !== 'nait' && Math.hypot(E.x - B.x, E.z - B.z) < .9 * E.T.taille) {
+        if (E.T.bouclier && E.lie <= 0 && !(E.brise > 0)) abimerBouclier(E, B.parfait ? 2 : 1); // sa propre malédiction : elle use son bouclier
+        else toucher(E, B.parfait ? 4 : 2, { de: [B.x, B.z] });
+        fini = true; break;
+      }
     } else if (!fini) {
       const dk = Math.hypot(S.x - B.x, S.z - B.z);
       if (C.miroir > 0 && dk < 1.7) { // le miroir de Mami Wata : la malédiction repart vers qui l'a jetée
-        const s = B.source, a = s && s.etat !== 'meurt' ? Math.atan2(s.x - B.x, s.z - B.z) : Math.atan2(B.x - S.x, B.z - S.z);
-        B.vx = Math.sin(a) * 11; B.vz = Math.cos(a) * 11; B.renvoye = true; B.vie = 3; B.m.material.color.set('#7fe9ff'); sfx('renvoi');
+        const s = B.source, a = s && s.etat !== 'meurt' ? Math.atan2(s.x - B.x, s.z - B.z) : Math.atan2(B.x - S.x, B.z - S.z), parfait = C.t - C.miroirT0 <= PARADE;
+        const v = parfait ? 15 : 11; B.vx = Math.sin(a) * v; B.vz = Math.cos(a) * v; B.renvoye = true; B.parfait = parfait; B.vie = 3; B.m.material.color.set(parfait ? '#ffe08a' : '#7fe9ff'); sfx(parfait ? 'parade' : 'renvoi');
         C.stats.renvois = (C.stats.renvois || 0) + 1;
+        if (parfait) { // la parade parfaite : le temps ralentit un instant, la transe monte, le miroir revient vite
+          C.stats.parades = (C.stats.parades || 0) + 1; C.ralenti = .45; C.transe = Math.min(100, C.transe + 20); C.cd.miroir = Math.min(C.cd.miroir, .6);
+          flotte('Parade parfaite !', S.x, S.y + 2.6, S.z, 'fc-or fc-grand'); B.m.scale.setScalar(1.1);
+        } else if (!C.astuce.has('parade')) { flotte('Renvoyée !', S.x, S.y + 2.4, S.z, 'fc-bleu'); astuce('parade', 'Lève le miroir juste quand leurs mains s’allument : la parade parfaite renvoie la malédiction deux fois plus fort.'); }
       } else if (C.leurre && Math.hypot(C.leurre.x - B.x, C.leurre.z - B.z) < .9) { fini = true; emettre(C.lumiere, B.x, B.y, B.z, 12, { couleur: '#ffd27a', vitesse: 2, vie: .5 }); }
       else if (dk < .75 && !C.dash) { fini = true; blesser(); }
     }
@@ -520,6 +623,17 @@ function solEcran(cx, cy) {
   rayon.setFromCamera(ndc, camera); plan.set(new THREE.Vector3(0, 1, 0), -(C.o.S.y + .05));
   const p = new THREE.Vector3(); return rayon.ray.intersectPlane(plan, p) ? p : null;
 }
+/** La cible de la foudre : celle qu'on a choisie (clic, LT), sinon la plus proche ; marquée d'un cercle d'or. */
+const vivante = c => (c.etat ? c.etat !== 'meurt' && c.etat !== 'nait' : c.vivante);
+function cibleActuelle() {
+  const c = C.cibleFixe, S = C.o.S;
+  if (c && vivante(c) && Math.hypot(c.x - S.x, c.z - S.z) <= PORTEE) return c;
+  C.cibleFixe = null; return plusProche();
+}
+function cibleSuivante() {
+  const S = C.o.S, l = [...C.ennemis.filter(vivante), ...C.bornes.filter(B => B.vivante)].filter(c => Math.hypot(c.x - S.x, c.z - S.z) <= PORTEE).sort((a, b) => Math.hypot(a.x - S.x, a.z - S.z) - Math.hypot(b.x - S.x, b.z - S.z));
+  if (!l.length) return; C.cibleFixe = l[(l.indexOf(cibleActuelle()) + 1) % l.length]; sfx('trace');
+}
 function plusProche(max = PORTEE) { // à portée ; le Grand Arpenteur tenu par Dan d'abord, les bornes après les ombres
   const S = C.o.S; let best = null, bs = 1e9;
   const voir = (c, bonus) => { const d = Math.hypot(c.x - S.x, c.z - S.z); if (d <= max && d + bonus < bs) { bs = d + bonus; best = c; } };
@@ -532,6 +646,7 @@ function geste(nom = 'salut') { const S = C.o.S; S.geste = nom; S.gesteFin = per
 function foudre(cible, point = null) {
   if (!C.pouvoirs.has('foudre') || C.cd.foudre > 0) return;
   const S = C.o.S, pos = cible ? [cible.x, cible.z] : point ? [point.x, point.z] : null; if (!pos) return;
+  if (cible?.etat) C.cibleFixe = cible; // la cible cliquée devient celle qu'on marque
   if (Math.hypot(pos[0] - S.x, pos[1] - S.z) > PORTEE) { flotte('Trop loin', pos[0], S.y + 1, pos[1], 'fc-non'); return; }
   C.cd.foudre = RECHARGE.foudre;
   const ph = phase(), surTemps = ph.ecart < FENETRE, tempete = C.transe >= 100;
@@ -578,7 +693,7 @@ function eclair(x, z, dmg, fort) {
   sfx('foudre', fort ? 1.2 : .9); C.secousse = Math.max(C.secousse, fort ? .32 : .2);
   const U = C.ui; U.eclair.classList.remove('on'); void U.eclair.offsetWidth; U.eclair.classList.add('on');
   let touche = false;
-  for (const E of C.ennemis) if (Math.hypot(E.x - x, E.z - z) < R + .4 * E.T.taille) { if (toucher(E, dmg, { de: [x, z] })) touche = true; }
+  for (const E of C.ennemis) if (Math.hypot(E.x - x, E.z - z) < R + .4 * E.T.taille) { if (toucher(E, dmg, { de: [x, z], combo: true })) touche = true; }
   for (const B of C.bornes) if (B.vivante && Math.hypot(B.x - x, B.z - z) < R) { casserBorne(B); touche = true; }
   if (fort) flotte('Rythme !', x, y + 2.4, z, 'fc-or');
   return touche;
@@ -754,7 +869,7 @@ function lienSur(E) {
 // ---------- Mami Wata : le miroir ; Legba : le pas ----------
 function miroir() {
   if (!C.pouvoirs.has('miroir') || C.cd.miroir > 0) return;
-  C.cd.miroir = RECHARGE.miroir; C.miroir = 1.4; const S = C.o.S; geste('salut'); braceletLueur('#7fe9ff'); sfx('miroir');
+  C.cd.miroir = RECHARGE.miroir; C.miroir = MIROIR_DUREE; C.miroirT0 = C.t; const S = C.o.S; geste('salut'); braceletLueur('#7fe9ff'); sfx('miroir');
   if (!C.bulle) {
     C.bulle = new THREE.Mesh(geo('bulle', () => new THREE.SphereGeometry(1.25, 28, 18)), new THREE.ShaderMaterial({
       uniforms: { uT: { value: 0 }, uA: { value: 0 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
@@ -787,7 +902,7 @@ function pasDeLegba() {
 // ---------- Les entrées : clavier, souris, doigt ----------
 function bouton(p) {
   if (!C.actif || C.pause) return;
-  if (p === 'foudre') { const c = plusProche(); if (c) foudre(c); else flotte('Personne à frapper', C.o.S.x, C.o.S.y + 2.2, C.o.S.z, 'fc-non'); }
+  if (p === 'foudre') { const c = cibleActuelle(); if (c) foudre(c); else flotte('Personne à frapper', C.o.S.x, C.o.S.y + 2.2, C.o.S.z, 'fc-non'); }
   else if (p === 'dan') entrerTrace(true);
   else if (p === 'miroir') miroir();
   else if (p === 'legba') pasDeLegba();
@@ -817,6 +932,35 @@ window.addEventListener('pointerup', e => {
   const c = cibleEcran(e.clientX, e.clientY); if (c) foudre(c); else { const p = solEcran(e.clientX, e.clientY); if (p) foudre(null, p); }
 }, true);
 
+/** À la manette, dessiner un cercle est impossible : Dan s'enroule autour de l'ombre marquée et de ses voisines. */
+function danManette() {
+  if (!C.pouvoirs.has('dan') || C.cd.dan > 0) return;
+  if (C.trace) entrerTrace(false);
+  const c = cibleActuelle(); if (!c) { enrouler(); return; }
+  const voisins = C.ennemis.filter(E => vivante(E) && Math.hypot(E.x - c.x, E.z - c.z) < 4.2);
+  const cx = voisins.length ? voisins.reduce((a, E) => a + E.x, 0) / voisins.length : c.x, cz = voisins.length ? voisins.reduce((a, E) => a + E.z, 0) / voisins.length : c.z;
+  const r = Math.min(5, Math.max(2.6, ...voisins.map(E => Math.hypot(E.x - cx, E.z - cz) + 1.4))), cout = 2 * Math.PI * r * 1.6;
+  if (C.ace < cout * .6) { flotte('Plus assez d’àcɛ : reviens sur la ligne', C.o.S.x, C.o.S.y + 2.2, C.o.S.z, 'fc-non'); return; }
+  C.ace = Math.max(0, C.ace - cout);
+  const S = C.o.S, a0 = Math.atan2(S.x - cx, S.z - cz); // la tête part du côté de Koffi
+  lacherSerpent(Array.from({ length: 28 }, (_, i) => { const a = a0 + i / 28 * Math.PI * 2; return [cx + Math.sin(a) * r, cz + Math.cos(a) * r]; }), true);
+}
+/**
+ * La manette pendant le combat (manette.js) : RT ou Y la foudre, X Dan, B le miroir, A Legba, LT changer de cible. Le stick
+ * gauche fait toujours marcher Koffi (salon.js). Vrai : les boutons sont pris, le salon n'en fait rien.
+ */
+export function manetteCombat(m) {
+  if (!C.actif) return false;
+  const rt = m.rt > .5, lt = m.lt > .5, rtA = rt && !C.padRT, ltA = lt && !C.padLT; C.padRT = rt; C.padLT = lt;
+  if (C.pause) return true;
+  if (rtA || m.y) bouton('foudre');
+  if (m.x) danManette();
+  if (m.b) bouton('miroir');
+  if (m.a) bouton('legba');
+  if (ltA) cibleSuivante();
+  return true;
+}
+
 // ---------- Une vague, et tout le combat ----------
 function lancerVague(i) {
   const V = VAGUES[i], sorties = lieuxDeSortie(), S = C.o.S;
@@ -829,7 +973,7 @@ function lancerVague(i) {
 }
 function vagueFinie() { return !C.file.length && C.ennemis.length === 0 && C.bornes.every(b => !b.vivante); }
 function viderVague() {
-  for (const E of C.ennemis) retirerOmbre(E); C.ennemis = [];
+  for (const E of [...C.ennemis]) retirerOmbre(E); C.ennemis = [];
   for (const B of C.bornes) { scene.remove(B.m, B.anneau); B.anneau.material.dispose(); } C.bornes = [];
   for (const B of C.sorts) { scene.remove(B.m); B.m.material.dispose(); } C.sorts = [];
   C.file = [];
@@ -843,6 +987,7 @@ function viderVague() {
 export async function combattre(o) {
   finirCombat();
   C.o = o; C.actif = true; C.pause = true; C.t = 0; C.vague = -1; C.souffle = 5; C.ace = 100; C.vie = 100; C.transe = 0; C.pouvoirs = new Set(); C.astuce = new Set(); C.stats = { temps: 0, foudres: 0 };
+  C.vus = new Set(); C.cibleFixe = null; C.ralenti = 0; C.miroirT0 = -9;
   C.cd = { foudre: 0, dan: 0, miroir: 0, legba: 0 };
   C.centre = o.centre; C.y0 = sol(...o.centre); preparerLigne(o.pts);
   creerUI(); C.ui.haut.hidden = false; C.ui.pouvoirs.hidden = false; document.getElementById('app').classList.add('favi-combat');
@@ -851,12 +996,15 @@ export async function combattre(o) {
   C.anneau = new THREE.Mesh(geo('anneauRythme', () => new THREE.RingGeometry(.94, 1, 56).rotateX(-Math.PI / 2)), new THREE.MeshBasicMaterial({ color: '#ffd27a', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
   C.anneau.renderOrder = 7; scene.add(C.anneau);
   C.pied = new THREE.Mesh(disque(), matAdd('#7fe9ff', 0)); C.pied.renderOrder = 6; scene.add(C.pied);
-  C.vueAvant = { dist: o.S.dist, tangage: o.S.tangage }; o.S.dist = Math.max(o.S.dist, 9.5); o.S.tangage = Math.max(o.S.tangage, .6); // de plus haut : on voit venir les ombres
+  C.marque = new THREE.Mesh(geo('marque', () => new THREE.RingGeometry(.82, 1, 40).rotateX(-Math.PI / 2)), new THREE.MeshBasicMaterial({ color: '#ffd27a', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
+  C.marque.renderOrder = 7; scene.add(C.marque);
+  // De haut : on voit venir les ombres de tous les côtés (à .6, celles de devant passaient sous les bandeaux du haut, 01/12).
+  C.vueAvant = { dist: o.S.dist, tangage: o.S.tangage }; o.S.dist = Math.max(o.S.dist, 12); o.S.tangage = Math.max(o.S.tangage, 1.0);
   musique(true); majUI();
   try {
     for (let i = 0; i < VAGUES.length; i++) {
       C.vague = i; majUI();
-      C.pause = true; for (const [t, b] of VAGUES[i].intro) await o.dire(t, b); C.pause = false;
+      C.pause = true; for (const [t, b] of VAGUES[i].intro) await o.dire(typeof t === 'function' ? t() : t, b); C.pause = false;
       for (; ;) {
         lancerVague(i);
         const r = await new Promise(ok => { C.fin = ok; });
@@ -886,14 +1034,15 @@ export function finirCombat() {
   for (const F of C.effets) { try { F.fin?.(); } catch { /* déjà retiré */ } } C.effets = [];
   if (C.leurre) { scene.remove(C.leurre.m); C.leurre.m.material.dispose(); C.leurre = null; }
   for (const o of [C.lumiere?.pts, C.fumee?.pts]) if (o) { scene.remove(o); o.geometry.dispose(); o.material.dispose(); }
-  for (const o of [C.anneau, C.pied, C.bulle]) if (o) { scene.remove(o); o.material.dispose(); } // leurs formes sont partagées (M)
-  C.lumiere = C.fumee = C.bulle = C.anneau = C.pied = null;
+  for (const o of [C.anneau, C.pied, C.bulle, C.marque]) if (o) { scene.remove(o); o.material.dispose(); } // leurs formes sont partagées (M)
+  C.lumiere = C.fumee = C.bulle = C.anneau = C.pied = C.marque = null;
+  clearTimeout(C.ficheT); C.cibleFixe = null;
   if (C.eclairI > 0) { lampeIci(null); C.eclairI = 0; }
   if (C.bracelet) { C.bracelet.parent?.remove(C.bracelet); }
   if (C.o?.mat) { const u = C.o.mat.uniforms; if (u.uBn) u.uBn.value = 0; if (u.uVie) u.uVie.value = 1; }
   if (C.vueAvant && C.o?.S) { C.o.S.dist = C.vueAvant.dist; C.o.S.tangage = C.vueAvant.tangage; C.vueAvant = null; }
   musique(false);
-  const U = C.ui; if (U) { U.haut.hidden = true; U.pouvoirs.hidden = true; U.trace.classList.remove('on'); }
+  const U = C.ui; if (U) { U.haut.hidden = true; U.pouvoirs.hidden = true; U.trace.classList.remove('on'); U.fiche.hidden = true; U.badges.textContent = ''; }
   document.getElementById('app')?.classList.remove('favi-combat', 'fc-tracer');
   C.actif = false; C.pause = true;
 }
@@ -910,7 +1059,12 @@ export function majCombat(dt) {
   const ph = phase(), y = sol(S.x, S.z);
   C.anneau.position.set(S.x, y + .12, S.z); C.anneau.scale.setScalar(.7 + 1.5 * (1 - ph.f)); C.anneau.material.opacity = C.pause ? 0 : (ph.ecart < FENETRE ? .85 : .08 + .32 * ph.f);
   C.ui.b.foudre.classList.toggle('temps', ph.ecart < FENETRE && !C.pause);
+  majBadges();
+  const vise = C.pause || C.trace ? null : cibleActuelle();
+  C.marque.material.opacity = vise ? .55 + .3 * Math.sin(C.t * 8) : 0;
+  if (vise) { const t = vise.T?.taille || .8; C.marque.position.set(vise.x, sol(vise.x, vise.z) + .14 + (vise.lie > 0 ? .35 : 0), vise.z); C.marque.scale.setScalar(1.15 * t); C.marque.rotation.y += dt * 1.5; }
   if (C.pause) { majUI(); return; }
+  C.ralenti = Math.max(0, (C.ralenti || 0) - dt); C.lent = C.trace ? .25 : C.ralenti > 0 ? .35 : 1;
   C.tVague += dt;
   // Les ombres qui arrivent.
   for (let i = C.file.length - 1; i >= 0; i--) { const e = C.file[i]; if (C.tVague >= e.t) { C.file.splice(i, 1); creerOmbre(e.type, e.sortie[0], e.sortie[1], e.groupe); } }
@@ -933,7 +1087,7 @@ export function majCombat(dt) {
   // Les recharges, le miroir, le pas de Legba, le carrefour.
   for (const k of Object.keys(C.cd)) C.cd[k] = Math.max(0, C.cd[k] - dt);
   C.invuln = Math.max(0, C.invuln - dt); C.transe = Math.max(0, C.transe - dt * 1.5);
-  if (C.miroir > 0) { C.miroir -= dt; C.bulle.visible = true; C.bulle.position.set(S.x, y + 1.05, S.z); C.bulle.material.uniforms.uT.value = C.t; C.bulle.material.uniforms.uA.value = Math.min(1, C.miroir * 3); } else if (C.bulle) C.bulle.visible = false;
+  if (C.miroir > 0) { C.miroir -= dt; C.bulle.visible = true; C.bulle.position.set(S.x, y + 1.05, S.z); C.bulle.material.uniforms.uT.value = C.t; C.bulle.material.uniforms.uA.value = Math.min(1, C.miroir * 3) * (C.t - C.miroirT0 <= PARADE ? 1 : .7); } else if (C.bulle) C.bulle.visible = false;
   if (C.dash) { const v = 34; C.o.deplacer?.(S.x + C.dash.dx * v * dt, S.z + C.dash.dz * v * dt); C.dash.t -= dt; if (Math.random() < .8) emettre(C.lumiere, S.x, S.y + 1, S.z, 2, { couleur: '#ffb35a', vitesse: .4, vie: .4, taille: .5 }); if (C.dash.t <= 0) C.dash = null; }
   if (C.leurre) { C.leurre.t -= dt; C.leurre.m.material.opacity = Math.min(.9, C.leurre.t); C.leurre.m.rotation.y += dt; if (C.leurre.t <= 0) { scene.remove(C.leurre.m); C.leurre.m.material.dispose(); C.leurre = null; } }
   if (C.bracelet) C.bracelet.material.opacity *= Math.exp(-dt * 3);
