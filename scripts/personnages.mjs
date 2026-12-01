@@ -60,12 +60,15 @@ export const PERSONNAGES = {
   // Mains contre les cuisses sur la photo = mains soudées au pantalon après le squelette (un pan de jean suivait le bras) :
   // ceux-là passent d'abord en T-pose (Tripo image-to-image, template « t_pose », 15 crédits) → photos/tpose/.
   // Rangés dans public/modeles/favi/, chargés seulement quand l'histoire commence, jamais tirés au hasard pour les passants.
-  'favi-koffi': { femme: false, favi: true, image: 'sources/personnages/photos/tpose/favi-koffi.png' },
-  'favi-ayike': { femme: true, favi: true, image: 'sources/personnages/photos/tpose/favi-ayike.png' },
-  'favi-guerisseuse': { femme: true, favi: true, image: 'sources/personnages/photos/favi-guerisseuse.png' },
-  'favi-agnes': { femme: true, favi: true, image: 'sources/personnages/photos/favi-agnes.png' },
-  'favi-chef': { femme: false, favi: true, image: 'sources/personnages/photos/tpose/favi-chef.png' },
-  'favi-pere': { femme: false, favi: true, image: 'sources/personnages/photos/favi-pere.png' },
+  // Le 01/12, à la manière de KARL (reel LEKOWA) : les mêmes photos de pose, redessinées en 3D stylisée de film d'animation
+  // (Tripo image-to-image, photos/karl/). « Le style de KARL dans le jeu, le réaliste pour raconter l'histoire » (Murielle) :
+  // les cinématiques et les vidéos gardent les images réalistes. Les versions réalistes du 25/11 : sources/personnages/reel-2511/.
+  'favi-koffi': { femme: false, favi: true, image: 'sources/personnages/photos/karl/favi-koffi.png' },
+  'favi-ayike': { femme: true, favi: true, image: 'sources/personnages/photos/karl/favi-ayike.png' },
+  'favi-guerisseuse': { femme: true, favi: true, image: 'sources/personnages/photos/karl/favi-guerisseuse.png' },
+  'favi-agnes': { femme: true, favi: true, image: 'sources/personnages/photos/karl/favi-agnes.png' },
+  'favi-chef': { femme: false, favi: true, image: 'sources/personnages/photos/karl/favi-chef.png' },
+  'favi-pere': { femme: false, favi: true, image: 'sources/personnages/photos/karl/favi-pere.png' },
   zem: { femme: false, prompt: `A Beninese zemidjan motorcycle taxi driver from Cotonou, dark skin, wearing a bright yellow short-sleeved work shirt with a black registration number printed on the back and chest, dark trousers, plastic sandals, ${POSE}` },
 };
 
