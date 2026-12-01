@@ -74,8 +74,16 @@ const PROFILS = {
 const HEURE = { funerailles: 'jour', profil: 'jour', offre: 'jour', jour: 'jour', soir: 'soir', nuit: 'nuit', ligne: 'nuit', combat: 'nuit', vision: 'nuit', fin: 'nuit' };
 
 const neuf = () => ({ v: 1, etape: 'funerailles', profil: '', gagne: 0, courses: 0, signe: null, paye: false, fini: false, essais: 0 });
-function lire() { try { const e = JSON.parse(localStorage.getItem(CLE) || 'null'); return e?.v === 1 ? { ...neuf(), ...e } : neuf(); } catch { return neuf(); } }
-function sauver() { try { localStorage.setItem(CLE, JSON.stringify(F.e)); } catch { /* navigation privée */ } }
+// Jusqu'au 01/12, ?favi=combat écrivait sa progression : ensuite, « Histoire » ramenait toujours au combat (« c'est toujours le
+// combat… tu as enlevé le reste »). Une partie arrivée au soir ou plus loin sans un franc gagné vient de ce raccourci : on repart du début.
+const AVANT_LA_PAIE = ['funerailles', 'profil', 'offre', 'jour'];
+function lire() { try { const e = JSON.parse(localStorage.getItem(CLE) || 'null'); return e?.v === 1 && (e.gagne > 0 || AVANT_LA_PAIE.includes(e.etape)) ? { ...neuf(), ...e } : neuf(); } catch { return neuf(); } }
+/** ?favi=combat (testeurs) : un essai du combat, qui ne touche pas à la vraie partie. */
+let essaiCombat = false;
+function sauver() { if (essaiCombat) return; try { localStorage.setItem(CLE, JSON.stringify(F.e)); } catch { /* navigation privée */ } }
+const ETAPES = { profil: 'les funérailles', offre: 'l’offre du Chef', soir: 'le soir, chez Mémé', nuit: 'la nuit', ligne: 'la nuit', combat: 'le combat de la ligne', vision: 'la nuit', fin: 'la fin du chapitre' };
+const commencee = e => e.etape !== 'funerailles' || !!e.profil;
+const ouEnEst = e => (e.etape === 'jour' ? `la journée de travail (${fmt(e.gagne)} sur ${fmt(but())})` : ETAPES[e.etape] || 'les funérailles');
 
 const F = {
   ctx: null, e: lire(), actif: false, venir: Q.has('favi'), jeton: 0, bloque: false, cam: null, t: 0,
@@ -83,7 +91,7 @@ const F = {
   vision: null, avant: null, dlg: null, observe: 0, dedans: false, enScene: false, portraits: new Set(), musique: null, ui: null,
 };
 if (Q.get('favi') === 'nouveau') { F.e = neuf(); sauver(); }
-if (Q.get('favi') === 'combat') { F.e = { ...neuf(), profil: F.e.profil || 'debrouillard', etape: 'combat', signe: false, paye: true }; sauver(); } // ?favi=combat : droit au combat de la ligne (testeurs)
+if (Q.get('favi') === 'combat') { essaiCombat = true; F.e = { ...neuf(), profil: F.e.profil || 'debrouillard', etape: 'combat', signe: false, paye: true }; } // ?favi=combat : droit au combat de la ligne (testeurs), sans rien enregistrer
 if (import.meta.env.DEV) window.__favi = { F, passer: e => passer(e), gagner: n => gagner(n, 'essai', { source: 'travail' }), course: () => signaler('course'), vision: () => jouer(sceneVision), echec: () => jouer(echec), permission: () => jouer(permission), combat: () => { arreter(); F.e.etape = 'combat'; F.e.combat = false; sauver(); lancer(); } }; // pour les tests
 
 /** Demandé par ?favi ou par l'icône « Histoire » avant d'entrer en ville : la partie commence dans la cour de Mémé. */
@@ -984,6 +992,7 @@ async function sceneCombatDirect() {
   const p = pointSur(T.pts, Math.max(0, longueur(T.pts) - 32)), s = S();
   placerDevant(); s.x = p.x; s.z = p.z; s.y = hauteur(p.x, p.z, 0); s.cap = Math.atan2(p.dx, p.dz); s.orbite = 0; s.saut = true;
   await pause(.6); await voile(false, 1.2); verifier(j);
+  if (essaiCombat) F.ctx.ligne('Essai du combat de la fin du chapitre 1. Ta vraie partie n’est pas touchée : pour vivre toute l’histoire, ouvre « Histoire ».');
   await sceneCombat();
 }
 async function sceneVision() {
@@ -1095,7 +1104,15 @@ async function sceneSossaFin() {
 
 // ---------- Commencer, reprendre, arrêter ----------
 /** À l'arrivée en ville par ?favi ou « Histoire » (salon.js) : à la place du réveil chez soi. */
-export function entrerFavi() { F.venir = false; lancer(); }
+export function entrerFavi() { F.venir = false; if (!essaiCombat && commencee(F.e) && !F.e.fini) choisirReprise(); else lancer(); }
+async function choisirReprise() {
+  creerInterface();
+  const html = `<small class="ev-sur">Histoire</small><h2>Le Favi</h2><p class="fv-texte"><b>Chapitre 1 · L’éveil.</b> Tu as déjà commencé l’histoire de Koffi.</p><p class="fv-etat">${esc(`Tu en étais à : ${ouEnEst(F.e)}.`)}</p>`;
+  const boutons = ['Reprendre où j’en étais', 'Recommencer depuis le début'];
+  let r; try { r = await fiche(html, boutons); } catch { return; } // fermée en quittant la ville (pas par Échap : il faut choisir)
+  if (r === 1) { F.e = neuf(); sauver(); }
+  lancer();
+}
 function lancer() {
   if (!F.ctx) return;
   const T = F.ctx.T; if (T.mode !== 'pied') { F.ctx.ligne('Descends d’abord de ton véhicule pour commencer l’histoire.'); return; }
@@ -1139,24 +1156,26 @@ function arreter() {
   if (S()?.lieu === F.maison?.I) F.ctx.dehors(true);
   ouvrirMaison(false); rendreHeure();
   if (F.e.etape === 'ligne' || F.e.etape === 'vision') { F.e.etape = 'nuit'; sauver(); }
+  if (essaiCombat) { essaiCombat = false; F.e = lire(); } // fin de l'essai : la vraie partie revient
 }
-function terminer() { arreter(); F.e.fini = true; sauver(); F.ctx.ligne('Le Favi · chapitre 1 terminé. Le chapitre 2, « Le Python disparu », arrive bientôt.'); }
+// Après un essai du combat, la vraie partie ne devient pas « terminée ».
+function terminer() { const essai = essaiCombat; arreter(); if (!essai) { F.e.fini = true; sauver(); } F.ctx.ligne('Le Favi · chapitre 1 terminé. Le chapitre 2, « Le Python disparu », arrive bientôt.'); }
 function rendreHeure() { const A = F.avant; F.avant = null; if (!A) return; if (A.auto) reprendreLHeure(); else setMood(A.moment); }
 /** En quittant la ville (salon.js) : l'histoire s'arrête où elle en est. */
-export function quitterFavi() { arreter(); F.venir = false; }
+export function quitterFavi() { if (!F.actif) F.fermerFiche?.(); arreter(); F.venir = false; }
 
 /** Le panneau de l'icône « Histoire » : où l'on en est, commencer, reprendre, recommencer, arrêter. */
 async function panneau() {
   if (!F.ctx?.S.actif) return;
   creerInterface();
   if (F.dlg || F.bloque) return;
-  const e = F.e, enCours = e.etape !== 'funerailles' || e.profil, etat = e.fini ? 'Chapitre 1 terminé. Le chapitre 2, « Le Python disparu », arrive bientôt.' : enCours ? `En cours : ${({ profil: 'les funérailles', offre: 'l’offre du Chef', jour: `la journée de travail (${fmt(e.gagne)} sur ${fmt(but())})`, soir: 'le soir, chez Mémé', nuit: 'la nuit', ligne: 'la nuit', combat: 'le combat de la ligne', vision: 'la nuit', fin: 'la fin du chapitre' })[e.etape] || 'les funérailles'}.` : 'Pas encore commencé.';
+  const e = F.e, enCours = commencee(e), etat = e.fini ? 'Chapitre 1 terminé. Le chapitre 2, « Le Python disparu », arrive bientôt.' : enCours ? `En cours : ${ouEnEst(e)}${essaiCombat ? ' (essai : ta vraie partie n’est pas touchée)' : ''}.` : 'Pas encore commencé.';
   const html = `<small class="ev-sur">Histoire</small><h2>Le Favi</h2><p class="fv-texte"><b>Chapitre 1 · L’éveil.</b> Tu es Koffi, 22 ans, zémidjan à Cadjèhoun. Ta grand-mère, Mémé Houéfa, vient de mourir. Elle gardait un secret de la ville…</p><p class="fv-etat">${esc(etat)}${RAPIDE ? ' · mode rapide' : ''}</p>`;
   const boutons = F.actif ? ['Continuer', ...(RAPIDE && e.etape === 'jour' ? ['Raccourci de test : journée faite'] : []), 'Recommencer le chapitre', 'Arrêter l’histoire'] : e.fini ? ['Rejouer le chapitre 1', 'Fermer'] : enCours ? ['Reprendre l’histoire', 'Recommencer le chapitre', 'Fermer'] : ['Commencer l’histoire', 'Fermer'];
   let r; F.panneau = true; try { r = await fiche(html, boutons); } catch { return; } finally { F.panneau = false; }
   const b = boutons[r];
   if (b.startsWith('Raccourci')) { F.e.gagne = but(); passer('soir'); F.ctx.ligne('Raccourci de test : la journée est faite (rien n’est ajouté à ton argent). Le soir tombe.'); if (F.dedans) jouer(sceneSoir); return; }
-  if (b === 'Recommencer le chapitre' || b === 'Rejouer le chapitre 1') { arreter(); F.e = neuf(); sauver(); lancer(); }
+  if (b === 'Recommencer le chapitre' || b === 'Rejouer le chapitre 1') { arreter(); essaiCombat = false; F.e = neuf(); sauver(); lancer(); }
   else if (b === 'Arrêter l’histoire') { arreter(); F.ctx.ligne('Histoire arrêtée : elle t’attend où tu l’as laissée (icône « Histoire »).'); }
   else if (b === 'Reprendre l’histoire' || b === 'Commencer l’histoire') lancer();
 }
