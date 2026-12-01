@@ -29,9 +29,9 @@
    "rire",
    "course"
   ],
-  "triangles": 13790,
-  "octets": 629836,
-  "danses": 432980
+  "triangles": 13278,
+  "octets": 615092,
+  "danses": 431920
  },
  "etudiante": {
   "femme": true,
@@ -97,9 +97,9 @@
    "rire",
    "course"
   ],
-  "triangles": 13268,
-  "octets": 606668,
-  "danses": 436020
+  "triangles": 13826,
+  "octets": 614140,
+  "danses": 435036
  },
  "ancien": {
   "femme": false,
