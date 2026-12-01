@@ -12,7 +12,7 @@ import { construireReseau, noeudRelie, noeudsPres, relie } from './carrefours.js
 import { hauteur, itineraire, longueur } from './conduite.js';
 import { poserObstacles } from './rue.js';
 import { camera, controls, scene } from './scene.js';
-import { heureAutomatique, reprendreLHeure, setMood } from './ambiances.js';
+import { heureAutomatique, reprendreLHeure, setMood, setMoodEntre } from './ambiances.js';
 import { VIE, depenser, gagner, signaler, surSignal } from './vie.js';
 import { AUDIO, audioCtx, son } from './audio.js';
 import { parler, taire } from './voix.js';
@@ -753,7 +753,16 @@ function passer(etape) {
   if (['nuit', 'ligne'].includes(etape)) poserZangbeto();
   if (F.zb) F.zb.anneau.visible = etape === 'ligne' && !F.zb.permis;
 }
-function heure() { setMood(HEURE[F.e.etape] || 'jour'); }
+function heure() { if (F.e.etape === 'jour') lumiereDuJour(); else setMood(HEURE[F.e.etape] || 'jour'); }
+/** La journée de travail : le soleil descend à mesure que l'argent rentre (« fais baisser la lumière petit à petit »,
+ *  Murielle, 01/12). Plein jour jusqu'au tiers, puis fin d'après-midi dorée, puis le début du soir ; le soir entier
+ *  arrive avec le dernier franc (passer('soir')). */
+function lumiereDuJour() {
+  const p = Math.min(1, F.e.gagne / but());
+  if (p < .35) setMood('jour');
+  else if (p < .75) setMoodEntre('jour', 'doree', (p - .35) / .4);
+  else setMoodEntre('doree', 'soir', (p - .75) / .25 * .6);
+}
 function gpsMaison() { const M = F.maison, s = S(); if (!M || s.lieu === M.I) return; const [x, z] = M.I.porte; if (Math.hypot(x - s.x, z - s.z) > 15) F.ctx.gps(x, z, 'chez Mémé Houéfa'); }
 /** Une caméra posée (coordonnées de la cour) ; null rend la caméra au joueur. */
 function plan(pos, vise, cour = true) {
@@ -1262,6 +1271,7 @@ export function initFavi(ctx) {
     if (evt !== 'travail') return;
     F.e.gagne += n; sauver(); majHud();
     if (F.e.gagne >= but()) { passer('soir'); son('arret'); jouer(scenePoursuite); }
+    else lumiereDuJour();
   });
   $('#slHistoireBtn')?.addEventListener('click', panneau);
   $('#btnHistoire')?.addEventListener('click', () => document.dispatchEvent(new Event('kv:favi'))); // hors de la ville : la fenêtre d'entrée (salon.js)

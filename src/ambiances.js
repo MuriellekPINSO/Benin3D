@@ -45,6 +45,16 @@ export function setMood(name, parLHeure = false) {
   document.querySelectorAll('[data-mood]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mood === name)));
   const app = document.getElementById('app'); if (app) app.dataset.moment = name; // la Vue réelle s'assombrit aussi (style.css)
 }
+/** Une ambiance entre deux (t = 0 : a, t = 1 : b). Pour une lumière qui baisse petit à petit : la journée du Favi
+ *  (favi.js), où le soleil descend à mesure que Koffi gagne l'argent des funérailles (Murielle, 01/12). */
+export function setMoodEntre(a, b, t) {
+  t = Math.min(1, Math.max(0, t));
+  setMood(t < .5 ? a : b); // les boutons, data-moment, l'horloge mise de côté
+  const A = toMood(MOODS[a]), B = toMood(MOODS[b]);
+  for (const k of Object.keys(A)) A[k] = colorKeys.includes(k) ? A[k].lerp(B[k], t) : A[k] + (B[k] - A[k]) * t;
+  moodTgt = A;
+  if (reduceMotion) { moodCur = { ...A }; for (const k of colorKeys) moodCur[k] = A[k].clone(); }
+}
 export const sunDir = new THREE.Vector3();
 export function applyMood(dt) {
   const k = reduceMotion ? 1 : 1 - Math.exp(-dt * 2.2);
