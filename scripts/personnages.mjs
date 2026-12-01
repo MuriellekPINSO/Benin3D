@@ -71,6 +71,10 @@ export const PERSONNAGES = {
   'favi-pere': { femme: false, favi: true, image: 'sources/personnages/photos/karl/favi-pere.png' },
   zem: { femme: false, prompt: `A Beninese zemidjan motorcycle taxi driver from Cotonou, dark skin, wearing a bright yellow short-sleeved work shirt with a black registration number printed on the back and chest, dark trousers, plastic sandals, ${POSE}` },
 };
+// Le 01/12 (« utilise ça pour améliorer les personnages de Vivre à Cotonou ») : les passants et les tenues du joueur passent
+// aussi à la manière de KARL. Leur aperçu Tripo d'avant, redessiné en 3D stylisée (photos/karl/<id>.png, scratchpad karl-vie.mjs),
+// sert d'image de départ à la place de la description. Sans cette image : la description, comme avant.
+for (const [id, P] of Object.entries(PERSONNAGES)) { const f = `sources/personnages/photos/karl/${id}.png`; if (!P.image && fs.existsSync(f)) P.image = f; }
 
 const cle = (() => {
   const l = fs.existsSync('.env.local') ? fs.readFileSync('.env.local', 'utf8').split('\n').find(x => x.startsWith('TRIPO_API_KEY=')) : null;

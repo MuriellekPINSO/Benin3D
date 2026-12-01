@@ -9,11 +9,12 @@
    "parle",
    "telephone",
    "assis",
-   "rire"
+   "rire",
+   "course"
   ],
-  "triangles": 13336,
-  "octets": 877968,
-  "danses": 445536
+  "triangles": 13394,
+  "octets": 771916,
+  "danses": 435056
  },
  "policier": {
   "femme": false,
@@ -25,11 +26,12 @@
    "parle",
    "telephone",
    "assis",
-   "rire"
+   "rire",
+   "course"
   ],
-  "triangles": 13452,
-  "octets": 614952,
-  "danses": 441236
+  "triangles": 13790,
+  "octets": 629836,
+  "danses": 432980
  },
  "etudiante": {
   "femme": true,
@@ -41,11 +43,12 @@
    "parle",
    "telephone",
    "assis",
-   "rire"
+   "rire",
+   "course"
   ],
-  "triangles": 13208,
-  "octets": 718152,
-  "danses": 445804
+  "triangles": 13884,
+  "octets": 665676,
+  "danses": 435008
  },
  "jeune": {
   "femme": false,
@@ -57,11 +60,12 @@
    "parle",
    "telephone",
    "assis",
-   "rire"
+   "rire",
+   "course"
   ],
-  "triangles": 13746,
-  "octets": 649716,
-  "danses": 443844
+  "triangles": 13248,
+  "octets": 608744,
+  "danses": 432588
  },
  "bureau": {
   "femme": false,
@@ -73,11 +77,12 @@
    "parle",
    "telephone",
    "assis",
-   "rire"
+   "rire",
+   "course"
   ],
-  "triangles": 13742,
-  "octets": 732160,
-  "danses": 442496
+  "triangles": 13110,
+  "octets": 699552,
+  "danses": 432896
  },
  "zem": {
   "femme": false,
@@ -89,11 +94,12 @@
    "parle",
    "telephone",
    "assis",
-   "rire"
+   "rire",
+   "course"
   ],
-  "triangles": 13852,
-  "octets": 611396,
-  "danses": 444048
+  "triangles": 13268,
+  "octets": 606668,
+  "danses": 436020
  },
  "ancien": {
   "femme": false,
@@ -105,11 +111,12 @@
    "parle",
    "telephone",
    "assis",
-   "rire"
+   "rire",
+   "course"
   ],
-  "triangles": 13792,
-  "octets": 804836,
-  "danses": 441960
+  "triangles": 13412,
+  "octets": 729708,
+  "danses": 432404
  },
  "maman": {
   "femme": true,
@@ -121,11 +128,12 @@
    "parle",
    "telephone",
    "assis",
-   "rire"
+   "rire",
+   "course"
   ],
-  "triangles": 13786,
-  "octets": 827568,
-  "danses": 443028
+  "triangles": 13512,
+  "octets": 807616,
+  "danses": 433960
  },
  "eleve-fille": {
   "femme": true,
@@ -137,11 +145,12 @@
    "parle",
    "telephone",
    "assis",
-   "rire"
+   "rire",
+   "course"
   ],
-  "triangles": 13968,
-  "octets": 606472,
-  "danses": 443948
+  "triangles": 13392,
+  "octets": 611768,
+  "danses": 435256
  },
  "eleve-garcon": {
   "femme": false,
@@ -153,10 +162,11 @@
    "parle",
    "telephone",
    "assis",
-   "rire"
+   "rire",
+   "course"
   ],
-  "triangles": 13606,
-  "octets": 615404,
-  "danses": 442228
+  "triangles": 13192,
+  "octets": 608676,
+  "danses": 432592
  }
 }
