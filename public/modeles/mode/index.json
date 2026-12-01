@@ -11,8 +11,8 @@
    "acclame",
    "course"
   ],
-  "triangles": 13300,
-  "octets": 850988,
+  "triangles": 13188,
+  "octets": 825308,
   "danses": 0
  },
  "chemise-wax": {
@@ -27,8 +27,8 @@
    "acclame",
    "course"
   ],
-  "triangles": 13550,
-  "octets": 967424,
+  "triangles": 13660,
+  "octets": 947008,
   "danses": 0
  },
  "kaba": {
@@ -43,8 +43,8 @@
    "acclame",
    "course"
   ],
-  "triangles": 13572,
-  "octets": 1105276,
+  "triangles": 13526,
+  "octets": 1001168,
   "danses": 0
  },
  "sport-h": {
@@ -59,8 +59,8 @@
    "acclame",
    "course"
   ],
-  "triangles": 13334,
-  "octets": 863640,
+  "triangles": 13742,
+  "octets": 857756,
   "danses": 0
  },
  "urbaine-f": {
@@ -75,8 +75,8 @@
    "acclame",
    "course"
   ],
-  "triangles": 13346,
-  "octets": 992356,
+  "triangles": 13936,
+  "octets": 953448,
   "danses": 0
  },
  "robe-wax": {
@@ -91,8 +91,8 @@
    "acclame",
    "course"
   ],
-  "triangles": 13898,
-  "octets": 1081656,
+  "triangles": 13498,
+  "octets": 956228,
   "danses": 0
  },
  "tshirt-h": {
@@ -107,8 +107,8 @@
    "acclame",
    "course"
   ],
-  "triangles": 13328,
-  "octets": 857624,
+  "triangles": 13462,
+  "octets": 826844,
   "danses": 0
  },
  "top-f": {
@@ -123,8 +123,8 @@
    "acclame",
    "course"
   ],
-  "triangles": 13774,
-  "octets": 904772,
+  "triangles": 13384,
+  "octets": 849484,
   "danses": 0
  },
  "maillot-h": {
@@ -139,8 +139,8 @@
    "acclame",
    "course"
   ],
-  "triangles": 13152,
-  "octets": 851920,
+  "triangles": 13244,
+  "octets": 835336,
   "danses": 0
  },
  "pagne-f": {
@@ -155,8 +155,8 @@
    "acclame",
    "course"
   ],
-  "triangles": 13768,
-  "octets": 1069672,
+  "triangles": 13974,
+  "octets": 979564,
   "danses": 0
  }
 }
