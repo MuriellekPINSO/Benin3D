@@ -15,7 +15,8 @@ import { camera, controls, scene } from './scene.js';
 import { heureAutomatique, reprendreLHeure, setMood, setMoodEntre } from './ambiances.js';
 import { VIE, depenser, gagner, signaler, surSignal } from './vie.js';
 import { AUDIO, audioCtx, son } from './audio.js';
-import { parler, taire } from './voix.js';
+import { VOIX, parler, taire } from './voix.js';
+import { fetchActif } from './actifs.js';
 import { combattre, finirCombat, majCombat } from './combat.js';
 
 // ---------- Le Favi : le mode histoire de Kutɔnu Vibes ----------
@@ -92,7 +93,7 @@ const F = {
 };
 if (Q.get('favi') === 'nouveau') { F.e = neuf(); sauver(); }
 if (Q.get('favi') === 'combat') { essaiCombat = true; F.e = { ...neuf(), profil: F.e.profil || 'debrouillard', etape: 'combat', signe: false, paye: true }; } // ?favi=combat : droit au combat de la ligne (testeurs), sans rien enregistrer
-if (import.meta.env.DEV) window.__favi = { F, passer: e => passer(e), gagner: n => gagner(n, 'essai', { source: 'travail' }), course: () => signaler('course'), vision: () => jouer(sceneVision), echec: () => jouer(echec), permission: () => jouer(permission), combat: () => { arreter(); F.e.etape = 'combat'; F.e.combat = false; sauver(); lancer(); } }; // pour les tests
+if (import.meta.env.DEV) window.__favi = { F, passer: e => passer(e), gagner: n => gagner(n, 'essai', { source: 'travail' }), course: () => signaler('course'), voix: () => ({ liste: DIT.liste?.length ?? null, joue: !!DIT.src }), vision: () => jouer(sceneVision), echec: () => jouer(echec), permission: () => jouer(permission), combat: () => { arreter(); F.e.etape = 'combat'; F.e.combat = false; sauver(); lancer(); } }; // pour les tests
 
 /** Demandé par ?favi ou par l'icône « Histoire » avant d'entrer en ville : la partie commence dans la cour de Mémé. */
 export const faviDemande = () => F.venir;
@@ -174,6 +175,46 @@ function portrait(span, id) {
   img.hidden = !vrai; if (vrai) img.src = `${import.meta.env.BASE_URL}favi/portraits/${id}.jpg`;
   b.hidden = vrai; b.textContent = (P.nom.replace(/^(Le |La |Ton |Maman |Mémé )/, '')[0] || '?').toUpperCase();
 }
+// ---------- Les vraies voix des personnages (01/12) ----------
+// « Avec quelques audios que j'ai enregistrés… et d'autres voix pour le reste… pour que ça ne ressemble plus aux voix
+// d'hier » (Murielle, 01/12). Chaque réplique a son fichier dans public/favi/voix/, fait avec Fish Audio par
+// ~/.local/share/cotonou-voix/fish/generer.py ; index.json la retrouve par son texte (cle) ou, quand une partie du
+// texte change (le montant, la touche de la manette), par un morceau qui ne change pas (motif). Une réplique sans
+// fichier reste muette : plus de voix du navigateur, que les testeurs trouvaient « européennes ».
+const DIT = { liste: null, tampons: new Map(), src: null, n: 0 };
+const cleVoix = t => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+function repliqueEnregistree(qui, texte) {
+  if (!DIT.liste) return null;
+  const c = cleVoix(texte);
+  return DIT.liste.find(l => l.qui === qui && l.cle === c) || DIT.liste.find(l => l.qui === qui && l.motif && c.includes(l.motif)) || null;
+}
+function tamponVoix(f) {
+  let p = DIT.tampons.get(f);
+  if (!p) {
+    p = fetchActif(`favi/voix/${f}`).then(r => { if (!r.ok) throw new Error(`voix ${r.status}`); return r.arrayBuffer(); })
+      .then(b => new Promise((ok, ko) => audioCtx().decodeAudioData(b, ok, ko)));
+    p.catch(() => DIT.tampons.delete(f)); DIT.tampons.set(f, p);
+  }
+  return p;
+}
+/** Charge la liste, puis les fichiers un par un en arrière-plan (≈ 3 Mo en tout) : la première réplique ne doit pas attendre. */
+function chargerVoix() {
+  DIT.chargement ??= fetchActif('favi/voix/index.json').then(r => (r.ok && /json/.test(r.headers.get('content-type') || '') ? r.json() : []))
+    .then(async l => { DIT.liste = Array.isArray(l) ? l : []; for (const x of DIT.liste) { if (!F.actif) break; await tamponVoix(x.f).catch(() => { }); } })
+    .catch(() => { DIT.liste = []; });
+  return DIT.chargement;
+}
+async function direVoix(l) {
+  taireVoix(); taire();
+  if (!VOIX.on || AUDIO.muet) return;
+  const n = DIT.n;
+  let b; try { b = await tamponVoix(l.f); } catch { return; }
+  if (n !== DIT.n) return; // la carte a changé pendant le chargement
+  const ctx = audioCtx(), s = ctx.createBufferSource();
+  s.buffer = b; s.connect(ctx.destination); s.start(); DIT.src = s;
+}
+function taireVoix() { DIT.n++; if (DIT.src) { try { DIT.src.stop(); } catch { } DIT.src = null; } }
+
 /**
  * Une carte de dialogue en bas de l'écran : le portrait, le nom, le texte, un à trois choix (1, 2, 3 ou E au clavier).
  * Rend l'indice du choix. `qui` : une clé de PERSONNES ; `pnj` : le personnage 3D qui parle (bulle et geste) ;
@@ -186,7 +227,9 @@ function dire(qui, texte, choix = ['Continuer'], { pnj = null, desactives = [], 
   U.dlg.querySelector('.fd-texte').textContent = texte;
   const zone = U.dlg.querySelector('.fd-choix'); zone.replaceChildren();
   if (pnj) { pnj.g.userData.jouer?.('parle'); pnj.parle = true; } // pas de bulle en plus : la carte porte le texte
-  if (voix && P.nom && qui !== 'koffi') parler(texte, { femme: P.femme, graine: P.graine, age: P.age, fort: true }, 2);
+  const enreg = repliqueEnregistree(qui, texte);
+  if (enreg) direVoix(enreg);
+  else if (voix && P.nom && qui !== 'koffi' && !DIT.liste?.length) parler(texte, { femme: P.femme, graine: P.graine, age: P.age, fort: true }, 2); // pas encore de voix enregistrées
   return new Promise((ok, ko) => {
     const boutons = choix.map((c, i) => {
       const b = document.createElement('button'); b.type = 'button'; b.className = 'fd-bouton';
@@ -194,7 +237,7 @@ function dire(qui, texte, choix = ['Continuer'], { pnj = null, desactives = [], 
       b.addEventListener('click', () => { if (b.disabled) return; fermer(); son('arret'); ok(i); });
       zone.append(b); return b;
     });
-    const fermer = () => { F.dlg = null; U.dlg.hidden = true; if (pnj) { pnj.parle = false; pnj.g.userData.jouer?.('idle'); } };
+    const fermer = () => { F.dlg = null; U.dlg.hidden = true; if (enreg) taireVoix(); if (pnj) { pnj.parle = false; pnj.g.userData.jouer?.('idle'); } };
     F.dlg = { boutons, annuler: () => { fermer(); ko(ANNULE); } };
     U.dlg.hidden = false; U.dlg.classList.remove('entre'); void U.dlg.offsetWidth; U.dlg.classList.add('entre');
     if (j !== F.jeton) F.dlg.annuler();
@@ -1132,6 +1175,7 @@ function lancer() {
   F.avant ??= { auto: heureAutomatique(), moment: app().dataset.moment || 'jour' };
   app().classList.add('favi'); ouvrirMaison(true);
   chargerActeurs(); // Koffi, Agnès, le Chef… : on devient Koffi dès qu'il est là
+  chargerVoix(); // les voix des personnages, en arrière-plan
   const e = F.e.etape;
   if (['funerailles', 'profil', 'offre'].includes(e)) jouer(e === 'funerailles' || !F.e.profil ? sceneFunerailles : sceneReprise);
   else if (e === 'jour' || e === 'soir') { passer(e); placerDevant(); preparerPnjJour(); F.bloque = false; majHud(); F.ctx.ligne(e === 'jour' ? `Le Favi : gagne ${fmt(but())} avant la nuit (${fmt(F.e.gagne)} déjà).` : 'Le soir tombe : la famille t’attend chez Mémé Houéfa.'); }
@@ -1157,11 +1201,12 @@ function arreter() {
   if (!F.actif) return;
   F.jeton++; F.dlg?.annuler(); F.fermerFiche?.(); F.actif = false; F.bloque = false; F.cam = null; F.enScene = false; F.cacherMoi = false; F.chambre = false;
   F.ctx.incarner?.(null); // on reprend sa propre tenue
-  taire(); musique(false); finirCombat(); detruireAvenir(); if (F.polaire !== undefined) { controls.maxPolarAngle = F.polaire; F.polaire = undefined; } eteindreLigne(); retirerZangbeto(); F.trace = null;
+  taire(); taireVoix(); musique(false); finirCombat(); detruireAvenir(); if (F.polaire !== undefined) { controls.maxPolarAngle = F.polaire; F.polaire = undefined; } eteindreLigne(); retirerZangbeto(); F.trace = null;
   for (const id of Object.keys(F.pnj)) retirerPnj(id);
   const U = F.ui; if (U) { U.hud.hidden = true; U.titre.hidden = true; U.voile.classList.remove('noir'); U.fiche.hidden = true; }
   F.cineSuite?.(); finCine(true);
   app().classList.remove('favi', 'favi-vision', 'favi-bloque');
+  eclairer(F.moiEclaire, 0); F.moiEclaire = null; F.nuitEclaire = false;
   if (S()?.lieu === F.maison?.I) F.ctx.dehors(true);
   ouvrirMaison(false); rendreHeure();
   if (F.e.etape === 'ligne' || F.e.etape === 'vision') { F.e.etape = 'nuit'; sauver(); }
@@ -1170,6 +1215,20 @@ function arreter() {
 // Après un essai du combat, la vraie partie ne devient pas « terminée ».
 function terminer() { const essai = essaiCombat; arreter(); if (!essai) { F.e.fini = true; sauver(); } F.ctx.ligne('Le Favi · chapitre 1 terminé. Le chapitre 2, « Le Python disparu », arrive bientôt.'); }
 function rendreHeure() { const A = F.avant; F.avant = null; if (!A) return; if (A.auto) reprendreLHeure(); else setMood(A.moment); }
+/** Le personnage `g` éclairé de l'intérieur (k : 0 = rendu normal) : sa propre texture en lumière émise, à faible dose. */
+function eclairer(g, k) {
+  g?.traverse(o => {
+    if (!o.isMesh) return;
+    for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+      if (!m?.isMeshStandardMaterial) continue;
+      const a = m.userData.avantEclat ??= { emissive: m.emissive.clone(), map: m.emissiveMap, i: m.emissiveIntensity };
+      const avait = !!m.emissiveMap;
+      if (k > 0) { m.emissiveMap = m.map || a.map; m.emissive.setRGB(1, 1, 1); m.emissiveIntensity = k; }
+      else { m.emissiveMap = a.map; m.emissive.copy(a.emissive); m.emissiveIntensity = a.i; }
+      if (avait !== !!m.emissiveMap) m.needsUpdate = true;
+    }
+  });
+}
 /** En quittant la ville (salon.js) : l'histoire s'arrête où elle en est. */
 export function quitterFavi() { if (!F.actif) F.fermerFiche?.(); arreter(); F.venir = false; }
 
@@ -1231,6 +1290,10 @@ export function majFavi(dt) {
   const pc = dedans ? joueurDansCour() : null, chambre = !!pc && pc[0] < -1.75 && pc[1] > 3.05;
   if (chambre !== !!F.chambre) { F.chambre = chambre; if (chambre) { const I = M.I; lampeIci(new THREE.Vector3(I.centre[0] - 4.9, arriveeDedans(I).y + 2.4, I.centre[1] + 4.9), 9, 7); } else if (dedans) ouvrirInterieur(M.I); }
   if (F.cacherMoi && s.moi) s.moi.visible = false; // plans sans Koffi : sous le lit, la vision
+  // La nuit, Koffi s'éclaire un peu lui-même : sans quoi, dans le combat, ce n'était qu'une silhouette noire (01/12, d'après le
+  // reel de KARL : des personnages qu'on voit bien la nuit, des lumières soignées).
+  const nuitK = ['nuit', 'ligne', 'combat', 'vision', 'fin'].includes(F.e.etape);
+  if (s.moi !== F.moiEclaire || nuitK !== F.nuitEclaire) { eclairer(F.moiEclaire, 0); eclairer(s.moi, nuitK ? .38 : 0); F.moiEclaire = s.moi; F.nuitEclaire = nuitK; }
   app().classList.toggle('favi-bloque', F.bloque); // pendant une scène : ni boutons d'action, ni joystick, ni discussion (favi.css)
   F.majT = (F.majT || 0) - dt; if (F.majT <= 0) { F.majT = .25; majHud(); }
 }
