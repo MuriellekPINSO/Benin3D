@@ -130,9 +130,9 @@ function balise(x, z, couleur = '#ffd27a') {
   col.position.y = 4.5; g.add(col); scene.add(g); C.balises.push(g);
   return g;
 }
-function retirerBalises() { for (const g of C.balises) { scene.remove(g); g.traverse(o => { o.geometry?.dispose(); if (o.material && o.material.map !== O.degradeVertical()) o.material.dispose?.(); }); } C.balises = []; }
+function retirerBalises() { for (const g of C.balises) { scene.remove(g); g.traverse(o => { if (!o.isSprite) o.geometry?.dispose(); if (o.material && o.material.map !== O.degradeVertical()) o.material.dispose?.(); }); } C.balises = []; }
 function poser(obj) { scene.add(obj); C.objets.push(obj); return obj; }
-function retirerObjets() { for (const o of C.objets) { scene.remove(o); o.traverse?.(m => { m.geometry?.dispose(); }); } C.objets = []; C.obstacles = []; obstacles(); }
+function retirerObjets() { for (const o of C.objets) { scene.remove(o); o.traverse?.(m => { if (!m.isSprite) m.geometry?.dispose(); }); } C.objets = []; C.obstacles = []; obstacles(); }
 function vers(x, z, nom) { if (distance(x, z) > 14) F.ctx.gps(x, z, nom); }
 
 // ---------- Le python royal (Python regius) : le corps, sa peau, porté sur les épaules ----------
@@ -318,13 +318,14 @@ async function sceneArrivee() {
   await dire('guide', 'Oui. C’est ici qu’on vendait les captifs, avant de les mener à la mer. Regardez bien autour de vous.', ['…'], { pnj: G });
   await vision({
     sons: ['foule'], sur: 'Le bracelet te montre', titre: 'La place des enchères', sous: 'Ouidah, il y a deux cents ans',
-    pos: [cx - 14, sol(cx, cz) + 4.5, cz + 16], vise: [cx, sol(cx, cz) + 1.3, cz], vers: { pos: [cx - 9, sol(cx, cz) + 3.4, cz + 12], vise: [cx + 1, sol(cx, cz) + 1.2, cz - 1] }, duree: 22,
+    // 02/12 : du nord-ouest, la file devant la caméra ; le grand arbre du rond (au centre) reste sur le côté de l'image.
+    pos: [cx - 12, sol(cx, cz) + 4, cz - 18], vise: [cx - 6, sol(cx, cz) + 1.2, cz - 3], vers: { pos: [cx - 9, sol(cx, cz) + 3, cz - 13], vise: [cx - 4, sol(cx, cz) + 1.2, cz - 2] }, duree: 22,
     monter: P => {
       NV++; P.chainesSeules(6); const file = [];
       for (let i = 0; i < 6; i++) { const f = P.figure(cx - 16 - i * 1.5, cz - 3, { role: i % 2 ? 'etudiante' : 'jeune', graine: 8100 + i, cap: Math.PI / 2 }); file.push(f); P.aller(f, [[cx - 4 - i * 1.5, cz - 3]], { vitesse: .9 }); }
       P.enchainer(file);
       for (let i = 0; i < 11; i++) { const a = -1.1 + i * .22, r = 9 + (i % 3); P.figure(cx + Math.sin(a) * r, cz + Math.cos(a) * r * -1 + 2, { role: ['ancien', 'bureau', 'vendeuse', 'jeune'][i % 4], graine: 8200 + i, cap: Math.atan2(-Math.sin(a), Math.cos(a)), opacite: .38 }); }
-      P.figure(cx + 6, cz - 6, { role: 'bureau', graine: 8301, couleur: '#ffd98a', opacite: .6, cap: -Math.PI / 2 }); // le Chacha, à part
+      P.figure(cx - 9, cz - 8, { role: 'bureau', graine: 8301, couleur: '#ffd98a', opacite: .7, cap: 0 }); // le Chacha, à part, devant la file
     },
     recit: [
       ['meme', 'La place a tout vu, vi cé. Des hommes et des femmes, attachés les uns aux autres. Autour, ceux qui achetaient et ceux qui vendaient.', 6],

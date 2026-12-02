@@ -775,7 +775,7 @@ function degradeVertical() {
   return (texDegrade = new THREE.CanvasTexture(cv));
 }
 function eteindreLigne() {
-  for (const o of [F.ligne, F.fin, ...F.seuils]) if (o) { scene.remove(o); o.traverse(m => { m.geometry?.dispose(); if (m.material && m.material.map !== texLueur && m.material.map !== texDegrade) m.material.dispose?.(); }); }
+  for (const o of [F.ligne, F.fin, ...F.seuils]) if (o) { scene.remove(o); o.traverse(m => { if (!m.isSprite) m.geometry?.dispose(); if (m.material && m.material.map !== texLueur && m.material.map !== texDegrade) m.material.dispose?.(); }); }
   F.ligne = F.fin = null; F.seuils = [];
 }
 
@@ -865,7 +865,7 @@ function construireAvenir() {
 }
 function detruireAvenir() {
   if (!F.vision) return;
-  scene.remove(F.vision); for (const o of F.jetables || []) { o.geometry?.dispose(); o.material.map?.dispose(); o.material.emissiveMap?.dispose(); o.material.dispose(); }
+  scene.remove(F.vision); for (const o of F.jetables || []) { if (!o.isSprite) o.geometry?.dispose(); o.material.map?.dispose(); o.material.emissiveMap?.dispose(); o.material.dispose(); }
   F.vision = null; F.jetables = []; if (F.maison && F.actif) F.maison.g.visible = true;
 }
 

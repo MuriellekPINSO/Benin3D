@@ -178,6 +178,7 @@ async function creerAvatar(modele, i) {
 // et null rend la tenue choisie.
 async function incarner(role) {
   if (!S.actif) return;
+  S.etiqT = 0; // l'étiquette se refait : le titre s'accorde à Koffi, puis de nouveau à soi
   if (!role) { if (S.incarne) { S.incarne = null; porter(S.modele, true); } return; }
   if (S.incarne === role) return;
   const g = personnage3d(graine(S.canal?.id || S.nom), { role }); if (!g || g.userData.modele !== role) { g?.userData.liberer?.(); return; }
@@ -209,7 +210,7 @@ function poserMonEtiquette(g) { S.etiqMoi = etiquette(S.nom, true, false, S.sous
 /** Mon titre ou ma série a changé : mon étiquette est redessinée (toutes les deux secondes au plus). */
 function majMonEtiquette(dt) {
   S.etiqT = (S.etiqT || 0) - dt; if (S.etiqT > 0 || !S.moi) return; S.etiqT = 2;
-  const sous = VIE.data ? sousTitre(rangDe(fortune()), serieActuelle(), VIE.femme) : '';
+  const sous = VIE.data ? sousTitre(rangDe(fortune()), serieActuelle(), S.incarne ? false : VIE.femme) : ''; // dans l'histoire, on est Koffi : « Nouveau venu »
   if (sous === (S.sousMoi || '')) return;
   S.sousMoi = sous; oterEtiquette(S.etiqMoi); poserMonEtiquette(S.moi);
 }

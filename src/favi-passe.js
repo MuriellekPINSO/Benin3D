@@ -33,7 +33,8 @@ export function ouvrirPasse(sons = [], { sepia = true } = {}) {
 /** Retire tout ce que la vision a posé. */
 export function fermerPasse() {
   for (const o of P.objets) { o.parent?.remove(o); o.userData?.liberer?.(); }
-  for (const o of P.jetables) { o.geometry?.dispose(); if (o.material && !P.mats.has(o.material.userData?.cle)) o.material.dispose?.(); }
+  for (const o of P.jetables) { if (!o.isSprite) o.geometry?.dispose(); // la forme d'un sprite est partagée par tous les sprites de la scène (étiquettes…) : ne jamais la jeter
+    if (o.material && !P.mats.has(o.material.userData?.cle)) o.material.dispose?.(); }
   for (const m of P.mats.values()) m.dispose();
   for (const F of P.figures) if (F.propre) F.mat.dispose();
   P.objets = []; P.jetables = []; P.figures = []; P.chaines = []; P.serpents = []; P.lumieres = []; P.bateaux = []; P.halos = []; P.mats.clear();
