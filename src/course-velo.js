@@ -138,14 +138,26 @@ export function actionsCourseVelo(S) {
 function choisirParcours() {
   renvoyerResultat();
   const P = PARCOURS[0], t = trace(P), ins = inscription(), tk = tickets();
-  const options = [ins
-    ? { texte: ins.paye ? 'Partir : ta course est payée' : 'Vérifier mon paiement', sous: `${P.nom} · l’inscription par MoMo est déjà faite`, desactive: !t, f: () => reprendre(P) }
-    : { texte: P.nom, sous: t ? `${Math.round(t.total / 10) * 10} m · inscription ${fmt(PRIX_JEU)} du jeu + ${fmt(PRIX_MOMO)} par MoMo · 1re place : une vraie balade RideCorniche offerte` : 'Parcours indisponible', desactive: !t, f: () => inscrire(P) }];
+  // « Enlève les 500 vrais à payer obligatoirement » (Murielle, 02/12) : la course se court avec l'argent du jeu seulement ;
+  // payer 500 F par MoMo devient un choix, pour tenter de gagner une vraie balade RideCorniche.
+  const libre = { texte: P.nom, sous: t ? `${Math.round(t.total / 10) * 10} m · inscription ${fmt(PRIX_JEU)} du jeu · les trois premiers gagnent de l’argent du jeu` : 'Parcours indisponible', desactive: !t, f: () => courseLibre(P) };
+  const options = [libre, ins
+    ? { texte: ins.paye ? 'Partir : ta course RideCorniche est payée' : 'Vérifier mon paiement', sous: `${P.nom} · l’inscription par MoMo est déjà faite`, desactive: !t, f: () => reprendre(P) }
+    : { texte: 'Course RideCorniche (facultatif)', sous: t ? `${fmt(PRIX_JEU)} du jeu + ${fmt(PRIX_MOMO)} par MoMo · 1re place : une vraie balade RideCorniche offerte` : 'Parcours indisponible', desactive: !t, f: () => inscrire(P) }];
   if (tk.length) options.push({ texte: 'Mes tickets RideCorniche', sous: tk.map(x => x.code).join(' · '), f: montrerTickets });
   X.choisir('Course à vélo', options, { annuler: 'Pas maintenant' });
 }
 
-// ---------- L'inscription : PRIX_JEU du jeu, puis PRIX_MOMO par Mobile Money ----------
+/** La course libre : PRIX_JEU de l'argent du jeu, et c'est parti (pas de serveur, pas de ticket). */
+async function courseLibre(P) {
+  if (C) arreter();
+  if (!VIE.data || VIE.data.argent < PRIX_JEU) return proposerRecharge({ manque: PRIX_JEU - (VIE.data?.argent || 0), pour: 'l’inscription à la course à vélo', puis: () => courseLibre(P) });
+  if (!surVelo()) return X.ligne('Remonte sur ton vélo pour partir.');
+  await depenser(PRIX_JEU, 'inscription à la course à vélo');
+  partir(P);
+}
+
+// ---------- L'inscription payante (facultative) : PRIX_JEU du jeu, puis PRIX_MOMO par Mobile Money ----------
 // L'argent du jeu est pris au départ, une fois le paiement MoMo validé ; le paiement est gardé sur l'appareil tant que la
 // course n'est pas partie (fenêtre fermée avant de valider sur le téléphone, réseau coupé) : on le reprend ensuite.
 async function inscrire(P) {
@@ -325,7 +337,7 @@ function arrivee(horsDelai = false) {
     : `Arrivée en ${temps} : tu finis ${place(rang)} sur ${C.rivaux.length + 1}.${prix ? ` Tu gagnes ${fmt(prix)}.` : ''}`);
   // L'arrivée part au serveur (api/course-velo.js) : pour une 1re place, avec le trajet ; il répond par le ticket.
   const paye = C.paye, corps = paye && { etape: 'arrivee', id: paye.id, rang, temps: Math.round(C.temps * 10) / 10, ...(rang === 1 ? { trace: C.trace } : {}) };
-  const rejouer = { texte: 'Rejouer', sous: `Nouvelle inscription : ${fmt(PRIX_JEU)} du jeu + ${fmt(PRIX_MOMO)} par MoMo`, f: () => { arreter(); if (!surVelo()) return X.ligne('Remonte sur ton vélo pour rejouer.'); choisirParcours(); } };
+  const rejouer = { texte: 'Rejouer', sous: paye ? `Nouvelle inscription : ${fmt(PRIX_JEU)} du jeu, + ${fmt(PRIX_MOMO)} par MoMo pour le ticket` : `Nouvelle inscription : ${fmt(PRIX_JEU)} du jeu`, f: () => { arreter(); if (!surVelo()) return X.ligne('Remonte sur ton vélo pour rejouer.'); choisirParcours(); } };
   (async () => {
     const t0 = performance.now(), r = corps ? await envoyerResultat(corps) : null;
     await pause(Math.max(0, 1500 - (performance.now() - t0)));
@@ -386,5 +398,5 @@ export const courseVeloEnCours = () => !!C;
 
 export function initCourseVelo(ctx) {
   X = ctx;
-  if (import.meta.env.DEV) window.__cv = { get C() { return C; }, PARCOURS, RIVAUX, ASP, partir: id => partir(PARCOURS.find(P => P.id === id) || PARCOURS[0]), trace, arreter }; // sans inscription : pour les essais
+  if (import.meta.env.DEV) window.__cv = { get C() { return C; }, PARCOURS, RIVAUX, ASP, partir: id => partir(PARCOURS.find(P => P.id === id) || PARCOURS[0]), trace, arreter, choisir: () => choisirParcours() }; // sans inscription : pour les essais
 }
