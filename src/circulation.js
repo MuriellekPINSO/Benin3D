@@ -202,7 +202,7 @@ function dansObstacles(V, x, z, cap, obst) {
 export function majCirculation(dt, J) {
   if (!roadLines.length) return;
   if (!C.pret) { if (!TRAFIC_3D.pret && !TRAFIC_3D.echec) { chargerTrafic(); return; } creer(); } // les modèles 3D d'abord (~300 Ko)
-  const visible = !!J; if (visible !== C.actif) { C.actif = visible; for (const ms of C.meshes.values()) for (const m of ms) m.visible = visible; }
+  const visible = !!J; if (visible !== C.actif) { C.actif = visible; for (const ms of C.meshes.values()) for (const m of ms) m.visible = visible && !C.voile; }
   if (!visible) return;
   majChamp();
   // Ce qui barre la rue sans être de la circulation : le joueur (sauf la Roadster en vol : on passe dessous), les véhicules
@@ -416,6 +416,8 @@ export function vehiculeArrete(x, z, r = 3.4) {
 }
 /** On l'a volé : il quitte la rue tout de suite (sa copie conduite par le joueur prend sa place) et reviendra loin d'ici. */
 export function retirerDeLaCirculation(V) { V.R = null; V.ailleurs = true; V.part = 0; V.v = 0; }
+/** Pendant une vision du passé (favi.js) : les voitures d'aujourd'hui ne se montrent plus ; elles roulent toujours. */
+export function voilerCirculation(on) { C.voile = on; for (const ms of C.meshes.values()) for (const m of ms) m.visible = !on && C.actif; }
 export function cacherCirculation() { C.actif = false; for (const ms of C.meshes.values()) for (const m of ms) m.visible = false; for (const V of C.vehicules) V.R = null; }
 /** Combien de véhicules roulent à moins de r mètres de (x, z) (pour le bruit de la circulation, ambiance-salon.js). */
 /** Toute la circulation, pas seulement celle qui entoure le joueur (E.circulation, 40 m) : pour garer sa voiture jusqu'à

@@ -38,10 +38,10 @@ export const heureAutomatique = () => !H.choisi;
 /** On rend la main à l'horloge de Cotonou (la nuit forcée de l'histoire du Favi, favi.js, une fois finie). */
 export function reprendreLHeure() { H.choisi = false; H.dernier = ''; suivreLHeure(); }
 
-export function setMood(name, parLHeure = false) {
+export function setMood(name, parLHeure = false, net = false) { // net : sans transition (sous un fondu au noir, les visions du Favi)
   if (!parLHeure) H.choisi = true; // un clic sur Jour / Soir / Nuit : on cesse de suivre l'horloge
   moodTgt = toMood(MOODS[name]);
-  if (reduceMotion) moodCur = toMood(MOODS[name]);
+  if (reduceMotion || net) moodCur = toMood(MOODS[name]);
   document.querySelectorAll('[data-mood]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mood === name)));
   const app = document.getElementById('app'); if (app) app.dataset.moment = name; // la Vue réelle s'assombrit aussi (style.css)
 }

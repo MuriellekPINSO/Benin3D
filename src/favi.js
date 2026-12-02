@@ -18,6 +18,10 @@ import { AUDIO, audioCtx, son } from './audio.js';
 import { VOIX, parler, taire } from './voix.js';
 import { fetchActif } from './actifs.js';
 import { combattre, finirCombat, majCombat } from './combat.js';
+import { voilerCirculation } from './circulation.js';
+import { cacherLegende, eteindreTout, fermerPasse, figure, aller as allerFigure, legende, legendeSurNoir, lumiere, majPasse, ouvrirPasse } from './favi-passe.js';
+import * as PASSE from './favi-passe.js';
+import * as C2 from './favi-ouidah.js';
 
 // ---------- Le Favi : le mode histoire de Kutɔnu Vibes ----------
 // Chapitre 1, « L'éveil », à Cadjèhoun. Mémé Houéfa gardait les cinq lignes Vo de Cotonou (les lignes d'énergie
@@ -64,6 +68,14 @@ const PERSONNES = {
   cliente: { nom: 'Ta cliente', couleur: '#a3542e', femme: true, graine: 5110 },
   passager: { nom: 'Ton client', couleur: '#2b6cb0', femme: false, graine: 5111 },
   policier: { nom: 'Le policier', couleur: '#1f3a6e', femme: false, graine: 5112 },
+  // Le chapitre 2, à Ouidah (02/12).
+  radio: { nom: 'La radio', couleur: '#5a5a5a', femme: false, graine: 5113 },
+  guide: { nom: 'Le guide', couleur: '#3a7d44', femme: false, graine: 5114 },
+  dossou: { nom: 'Dah Dossou', couleur: '#9a6a2a', femme: false, age: 'vieux', graine: 5115 },
+  gardien: { nom: 'Le gardien de la basilique', couleur: '#4a4a6a', femme: false, age: 'vieux', graine: 5116 },
+  assiba: { nom: 'Mama Assiba', couleur: '#b5652d', femme: true, age: 'vieux', graine: 5117 },
+  zangan: { nom: 'Le Zangan', couleur: '#7a4a1a', femme: false, graine: 5118 },
+  mamissi: { nom: 'Mamissi Akossiwa', couleur: '#e8e4da', femme: true, graine: 5119 },
 };
 // Leur vrai corps en 3D (personnages.js, public/modeles/favi/), d'après les croquis de Murielle et les portraits Higgsfield (25/11).
 // Tant qu'il n'est pas chargé, un habitant du jeu fait la doublure (le rôle passé à pnj()).
@@ -90,10 +102,11 @@ const F = {
   ctx: null, e: lire(), actif: false, venir: Q.has('favi'), jeton: 0, bloque: false, cam: null, t: 0,
   maison: null, pnj: {}, foule: null, nuitObjets: null, bougies: [], trace: null, ligne: null, zb: null, seuils: [], fin: null,
   vision: null, avant: null, dlg: null, observe: 0, dedans: false, enScene: false, portraits: new Set(), musique: null, ui: null,
+  ch: Q.get('favi') === '2' ? 2 : 1, // le chapitre joué : 1, L'éveil (Cotonou) ; 2, Le Python disparu (Ouidah, favi-ouidah.js)
 };
 if (Q.get('favi') === 'nouveau') { F.e = neuf(); sauver(); }
 if (Q.get('favi') === 'combat') { essaiCombat = true; F.e = { ...neuf(), profil: F.e.profil || 'debrouillard', etape: 'combat', signe: false, paye: true }; } // ?favi=combat : droit au combat de la ligne (testeurs), sans rien enregistrer
-if (import.meta.env.DEV) window.__favi = { F, passer: e => passer(e), gagner: n => gagner(n, 'essai', { source: 'travail' }), course: () => signaler('course'), voix: () => ({ liste: DIT.liste?.length ?? null, joue: !!DIT.src }), vision: () => jouer(sceneVision), echec: () => jouer(echec), permission: () => jouer(permission), combat: () => { arreter(); F.e.etape = 'combat'; F.e.combat = false; sauver(); lancer(); } }; // pour les tests
+if (import.meta.env.DEV) window.__favi = { F, passer: e => passer(e), gagner: n => gagner(n, 'essai', { source: 'travail' }), course: () => signaler('course'), voix: () => ({ liste: DIT.liste?.length ?? null, joue: !!DIT.src }), vision: () => jouer(sceneVision), echec: () => jouer(echec), permission: () => jouer(permission), combat: () => { arreter(); F.e.etape = 'combat'; F.e.combat = false; sauver(); lancer(); }, etape: e => { arreter(); F.e.etape = e; F.e.profil = F.e.profil || 'debrouillard'; sauver(); lancer(); } }; // pour les tests
 
 /** Demandé par ?favi ou par l'icône « Histoire » avant d'entrer en ville : la partie commence dans la cour de Mémé. */
 export const faviDemande = () => F.venir;
@@ -121,7 +134,7 @@ function creerInterface() {
   if (F.ui) return;
   const el = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); const n = t.content.firstChild; app().append(n); return n; };
   F.ui = {
-    hud: el('<div class="favi-hud" id="faviHud" hidden role="status"><small>Le Favi · Chapitre 1 · L’éveil</small><span id="faviTxt"></span><i class="fh-barre" hidden><i></i></i></div>'),
+    hud: el('<div class="favi-hud" id="faviHud" hidden role="status"><small id="faviChap">Le Favi · Chapitre 1 · L’éveil</small><span id="faviTxt"></span><i class="fh-barre" hidden><i></i></i></div>'),
     dlg: el('<div class="favi-dlg" id="faviDlg" hidden role="dialog" aria-live="polite"><span class="fd-portrait"><img alt="" hidden><b></b></span><div class="fd-corps"><small class="fd-nom"></small><p class="fd-texte"></p><div class="fd-choix"></div></div></div>'),
     voile: el('<div class="favi-voile" id="faviVoile" aria-hidden="true"></div>'),
     titre: el('<div class="favi-titre" id="faviTitre" hidden aria-live="polite"><small></small><h2></h2><p></p></div>'),
@@ -131,6 +144,8 @@ function creerInterface() {
     cine: el('<div class="favi-cine" id="faviCine" hidden><img alt=""><img alt=""><p class="fcn-legende" aria-live="polite"></p><small class="fcn-suite" tabindex="0">Touche l’écran pour continuer<span class="tch"><span class="tc"></span><span class="tx"> · A</span><span class="tp"> · ✕</span></span></small></div>'),
   };
   F.ui.cine.addEventListener('click', () => F.cineSuite?.());
+  // Pendant le récit d'une vision du passé, un toucher n'importe où passe à la phrase suivante.
+  app().addEventListener('pointerup', () => { if (F.enPasse && F.cineSuite && !F.dlg) F.cineSuite(); });
   // Clavier : 1 et 2 choisissent dans un dialogue, E ou Entrée prend le premier choix. Pris avant le salon (capture),
   // sinon E ferait aussi l'action du lieu (sortir, entrer) derrière le dialogue.
   window.addEventListener('keydown', e => {
@@ -146,11 +161,12 @@ function creerInterface() {
 }
 function majHud() {
   const U = F.ui; if (!U) return;
-  const e = F.e, txt = F.actif && !F.bloque ? texteEtape() : '';
+  const e = F.e, txt = F.actif && !F.bloque ? (F.ch === 2 ? C2.texte() : texteEtape()) : '';
   U.hud.hidden = !txt;
   if (!txt) return;
+  const chap = F.ch === 2 ? 'Le Favi · Chapitre 2 · Le Python disparu' : 'Le Favi · Chapitre 1 · L’éveil', sm = U.hud.querySelector('#faviChap'); if (sm.textContent !== chap) sm.textContent = chap;
   const sp = U.hud.querySelector('#faviTxt'); if (sp.textContent !== txt) sp.textContent = txt;
-  const barre = U.hud.querySelector('.fh-barre'), p = e.etape === 'jour' ? Math.min(1, e.gagne / but()) : e.etape === 'ligne' && F.zb && !F.zb.permis && F.observe > 0 ? Math.min(1, F.observe / OBSERVER) : -1;
+  const barre = U.hud.querySelector('.fh-barre'), p = F.ch === 2 ? C2.progres() : e.etape === 'jour' ? Math.min(1, e.gagne / but()) : e.etape === 'ligne' && F.zb && !F.zb.permis && F.observe > 0 ? Math.min(1, F.observe / OBSERVER) : -1;
   barre.hidden = p < 0; if (p >= 0) barre.firstChild.style.width = `${Math.round(p * 100)}%`;
 }
 function texteEtape() {
@@ -301,6 +317,60 @@ async function finCine(net = false) {
   const ranger = () => { C.hidden = true; C.querySelectorAll('img').forEach(i => i.classList.remove('la')); };
   if (net) return ranger();
   await pause(.7); ranger();
+}
+
+// ---------- Les visions du passé (favi-passe.js) ----------
+// Le bracelet montre aussi ce qui a été (02/12). Une vision : fondu au noir, l'image passe en sépia, la caméra se pose,
+// `monter` place les silhouettes de lumière, puis le récit défile phrase après phrase (la voix si elle est enregistrée ;
+// un toucher passe à la suite), et l'on revient au présent.
+const v3 = a => new THREE.Vector3(...a);
+/** Pose la caméra (coordonnées du monde) ; `vers` : elle glisse jusqu'à cette position et ce point visé, en `duree` s. */
+function camMonde(pos, vise, vers = null, duree = 8) {
+  F.cam = { pos: v3(pos), vise: v3(vise), coupe: true };
+  if (vers) {
+    const p0 = v3(pos), v0 = v3(vise), p1 = v3(vers.pos), vi1 = v3(vers.vise), t0 = performance.now();
+    F.cam.anim = () => { const k = Math.min(1, (performance.now() - t0) / (duree * 1000 * VIT)), e = k * k * (3 - 2 * k); F.cam.pos.lerpVectors(p0, p1, e); F.cam.vise.lerpVectors(v0, vi1, e); };
+  }
+}
+/** Une phrase du récit : la légende en bas, la voix enregistrée si elle existe ; attend `s` secondes (ou la fin de la voix), ou un toucher. */
+async function raconte(qui, texte, s = 5) {
+  const j = F.jeton, P = PERSONNES[qui] || {};
+  legende(P.nom || '', texte);
+  const enreg = repliqueEnregistree(qui, texte); let duree = s;
+  if (enreg) { direVoix(enreg); try { const b = await Promise.race([tamponVoix(enreg.f), pause(1.2).then(() => null)]); if (b) duree = Math.max(s, b.duration + .7); } catch { } }
+  verifier(j);
+  await new Promise((ok, ko) => {
+    const fin = () => { clearTimeout(t); F.cineSuite = null; if (j === F.jeton) ok(); else ko(ANNULE); };
+    const t = setTimeout(fin, duree * 1000 * (RAPIDE ? .4 : 1)); F.cineSuite = fin;
+  });
+  taireVoix();
+}
+/**
+ * Une vision du passé. o : { sur, titre, pos, vise, vers, duree, sons, ambiance, noir, monter(PASSE), recit: [[qui, texte, s]] }.
+ * `noir` : rien à voir, seulement le récit et le son (la case Zomaï).
+ */
+async function vision(o) {
+  const j = F.jeton, avant = { bloque: F.bloque, cacher: F.cacherMoi }; F.bloque = true; majHud();
+  try {
+    await voile(true, .9); verifier(j);
+    // `ambiance` : la lumière du passé, le temps de la vision (la nuit à Ouidah, on n'y voyait rien, 02/12).
+    if (o.ambiance) { avant.moment = app().dataset.moment || 'jour'; setMood(o.ambiance, false, true); }
+    ouvrirPasse(o.sons || []); voilerCirculation(true); F.cacherMoi = true; F.enPasse = true;
+    if (o.pos) camMonde(o.pos, o.vise, o.vers, o.duree);
+    if (o.monter) await o.monter(PASSE);
+    await pause(.4); verifier(j);
+    if (o.noir) { legendeSurNoir(true); if (o.chaines) PASSE.chainesSeules(o.chaines); }
+    else await voile(false, 1.6);
+    verifier(j);
+    if (o.titre) await titre(o.sur || 'Le bracelet te montre', o.titre, o.sous || '', 3);
+    for (const [qui, texte, s] of o.recit || []) await raconte(qui, texte, s);
+    cacherLegende(); eteindreTout();
+    await pause(.8); await voile(true, 1.1); verifier(j);
+  } finally {
+    cacherLegende(); legendeSurNoir(false); fermerPasse(); voilerCirculation(false); F.enPasse = false; F.cacherMoi = avant.cacher; F.cam = null; F.bloque = avant.bloque;
+    if (avant.moment) setMood(avant.moment, false, true);
+  }
+  await pause(.3); await voile(false, 1);
 }
 
 // ---------- La maison de Mémé Houéfa (dans la ville) ----------
@@ -641,9 +711,13 @@ function pointSur(pts, d) {
   }
   return { x: pts[0][0], z: pts[0][1], dx: 1, dz: 0 };
 }
-function allumerLigne() {
-  if (F.ligne || !tracerLigne()) return;
-  const T = F.trace, pts = densifier(T.pts), pos = [], uv = [], al = [], idx = [], w = .75; let l = 0;
+/**
+ * Un ruban de lumière au sol le long de `pts0` (les lignes Vo) : cyan et or, il pulse ; au-delà de `coupe` (ou en deçà si
+ * `sens` vaut −1), il reste pâle (uApres). Les uniformes uB, uBn, uVie : les bornes plantées et la force qui reste (combat.js).
+ * Partagé avec le chapitre 2 (la ligne de Ouidah, favi-ouidah.js).
+ */
+function fabriquerRuban(pts0, { coupe = 1e9, sens = 1 } = {}) {
+  const pts = densifier(pts0), pos = [], uv = [], al = [], idx = [], w = .75; let l = 0;
   for (let i = 0; i < pts.length; i++) {
     if (i) l += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
     const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], dx = b[0] - a[0], dz = b[1] - a[1], n = Math.hypot(dx, dz) || 1, nx = -dz / n * w, nz = dx / n * w;
@@ -654,9 +728,9 @@ function allumerLigne() {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setAttribute('aL', new THREE.Float32BufferAttribute(al, 1)); geo.setIndex(idx);
   const mat = new THREE.ShaderMaterial({
-    uniforms: { uT: { value: 0 }, uForce: { value: 0 }, uCoupe: { value: T.L1 }, uApres: { value: .25 }, uLong: { value: l }, uB: { value: new Array(8).fill(-1e3) }, uBn: { value: 0 }, uVie: { value: 1 } }, // uB, uBn, uVie : les bornes plantées et la force qui reste (combat.js)
+    uniforms: { uT: { value: 0 }, uForce: { value: 0 }, uCoupe: { value: coupe }, uApres: { value: .25 }, uSens: { value: sens }, uLong: { value: l }, uB: { value: new Array(8).fill(-1e3) }, uBn: { value: 0 }, uVie: { value: 1 } }, // uB, uBn, uVie : les bornes plantées et la force qui reste (combat.js)
     vertexShader: 'attribute float aL; varying float vL; varying vec2 vUv; void main() { vL = aL; vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `uniform float uT, uForce, uCoupe, uApres, uLong, uBn, uVie; uniform float uB[8]; varying float vL; varying vec2 vUv;
+    fragmentShader: `uniform float uT, uForce, uCoupe, uApres, uLong, uBn, uVie, uSens; uniform float uB[8]; varying float vL; varying vec2 vUv;
       void main() {
         float bord = 1.0 - abs(vUv.x * 2.0 - 1.0);
         float coeur = smoothstep(0.0, 0.7, bord), fil = smoothstep(0.82, 1.0, bord);
@@ -665,7 +739,7 @@ function allumerLigne() {
         vec3 cyan = vec3(0.35, 0.92, 1.0), ors = vec3(1.0, 0.78, 0.32);
         vec3 c = mix(ors, cyan, 0.5 + 0.5 * sin(vL * 0.045 - uT * 0.6));
         float a = (coeur * (0.17 + 0.33 * onde) + fil * 0.42) * souffle;
-        a *= uForce * (vL > uCoupe ? uApres : 1.0) * smoothstep(0.0, 6.0, vL) * smoothstep(0.0, 4.0, uLong - vL + 1.0);
+        a *= uForce * ((uSens > 0.0 ? vL > uCoupe : vL < uCoupe) ? uApres : 1.0) * smoothstep(0.0, 6.0, vL) * smoothstep(0.0, 4.0, uLong - vL + 1.0);
         float noir = 0.0; // autour d'une borne d'Horizon Bleu, la ligne s'assombrit et rougit
         for (int i = 0; i < 8; i++) { if (float(i) >= uBn) break; noir = max(noir, 1.0 - smoothstep(1.5, 9.0, abs(vL - uB[i]))); }
         c = mix(c, vec3(0.6, 0.05, 0.28), noir * 0.85); a *= mix(1.0, 0.6, noir) * (0.3 + 0.7 * uVie);
@@ -673,7 +747,13 @@ function allumerLigne() {
       }`,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
   });
-  const m = new THREE.Mesh(geo, mat); m.renderOrder = 5; m.frustumCulled = false; scene.add(m); F.ligne = m;
+  const m = new THREE.Mesh(geo, mat); m.renderOrder = 5; m.frustumCulled = false; scene.add(m);
+  return { mesh: m, mat, longueur: l, pts };
+}
+function allumerLigne() {
+  if (F.ligne || !tracerLigne()) return;
+  const T = F.trace, R = fabriquerRuban(T.pts, { coupe: T.L1 }), pts = R.pts;
+  F.ligne = R.mesh;
   // Le bout de la ligne : un anneau qui respire et une colonne de lumière.
   const [fx, fz] = T.fin, fy = hauteur(fx, fz, 0), g = new THREE.Group(); g.position.set(fx, fy, fz);
   const disque = new THREE.Mesh(new THREE.CircleGeometry(2.4, 32).rotateX(-Math.PI / 2), matLueur('#7fe9ff', .8)); disque.position.y = .26; g.add(disque);
@@ -842,6 +922,8 @@ async function sceneFunerailles() {
   await dire('agnes', 'Koffi… Viens, mon fils.', ['Maman Agnès…'], { pnj: A });
   const r = await dire('agnes', 'Houéfa t’a laissé quelque chose. Cherche sous son lit. Mais pas avant la nuit.', ['Pourquoi pas avant la nuit ?', 'D’accord, Maman Agnès.'], { pnj: A });
   if (r === 0) await dire('agnes', 'Certaines choses ne se montrent qu’à la nuit. Patiente.', ['D’accord.'], { pnj: A });
+  await dire('agnes', 'Tu sais, ta grand-mère est née à Ouidah, à deux pas du Temple des Pythons. Elle n’y est jamais retournée.', ['Elle ne m’en a jamais parlé.'], { pnj: A });
+  await dire('agnes', 'Elle disait qu’un jour, tu irais à sa place.', ['…'], { pnj: A });
   // Ayiké, l'amie d'enfance, vient du fond de la bâche (elle tient un étal à Dantokpa : le chapitre 3).
   const Ay = F.pnj.ayike;
   if (Ay) {
@@ -858,16 +940,18 @@ async function sceneFunerailles() {
 }
 async function sceneProfil() {
   const j = F.jeton; F.bloque = true; passer('profil');
-  let p = F.e.profil;
-  if (!p) { p = ['fils', 'debrouillard'].includes(Q.get('profil')) ? Q.get('profil') : Math.random() < .35 ? 'fils' : 'debrouillard'; F.e.profil = p; sauver(); } // tiré et gardé avant l'animation
-  const html = `<small class="ev-sur">Le destin choisit pour toi</small><h2>Qui es-tu, Koffi ?</h2><div class="fv-cartes">${Object.entries(PROFILS).map(([id, P]) => `<div class="fv-carte" data-p="${id}"><b>${P.nom}</b><span>${P.carte}</span></div>`).join('')}</div><p class="fv-texte" aria-live="polite">Le destin tire ta carte…</p>`;
-  const choix = fiche(html, ['Continuer'], 'fv-tirage'), boite = F.ui.fiche.firstChild, go = boite.querySelector('[data-i]');
-  go.hidden = true;
-  const cartes = [...boite.querySelectorAll('.fv-carte')]; let k = 0, pas = 90; const t0 = performance.now();
-  await new Promise(fin => { const tour = () => { if (j !== F.jeton) return fin(); cartes.forEach((c, i) => c.classList.toggle('choisie', i === k % 2)); if (performance.now() - t0 < 2200 * VIT || cartes[k % 2].dataset.p !== p) { k++; pas *= 1.12; setTimeout(tour, pas); } else fin(); }; tour(); });
-  verifier(j);
-  son('piece'); boite.querySelector('.fv-texte').textContent = `Tu es Koffi, 22 ans. ${PROFILS[p].texte}`; go.hidden = false; go.focus({ preventScroll: true });
-  await choix;
+  // 02/12 : le joueur choisit qui est Koffi (avant, le destin tirait la carte). ?profil=fils|debrouillard le fixe (essais).
+  let p = F.e.profil || (['fils', 'debrouillard'].includes(Q.get('profil')) ? Q.get('profil') : '');
+  if (!p) {
+    const ids = ['debrouillard', 'fils'];
+    const html = `<small class="ev-sur">Choisis</small><h2>Qui est Koffi ?</h2><div class="fv-cartes fv-choix">${ids.map((id, i) => `<button type="button" class="fv-carte" data-p="${i}"><b>${PROFILS[id].nom}</b><span>${PROFILS[id].carte}</span></button>`).join('')}</div><p class="fv-texte">Dans les deux cas, Koffi est zém. Les funérailles coûtent la même chose : seul ce qu’il a déjà en poche change.</p>`;
+    const choix = fiche(html, ids.map(id => PROFILS[id].nom), 'fv-tirage'), boite = F.ui.fiche.firstChild;
+    boite.querySelectorAll('.fv-carte').forEach(c => c.addEventListener('click', () => boite.querySelector(`[data-i="${c.dataset.p}"]`)?.click()));
+    p = ids[await choix]; verifier(j);
+    F.e.profil = p; sauver();
+  }
+  son('piece');
+  await fiche(`<small class="ev-sur">${PROFILS[p].nom}</small><h2>Tu es Koffi, 22 ans</h2><p class="fv-texte">${PROFILS[p].texte}</p>`, ['Continuer']); verifier(j);
   await sceneOffre();
 }
 async function sceneOffre() {
@@ -989,6 +1073,32 @@ async function permission() {
   Z.permis = true; F.bloque = true; Z.anneau.visible = false; majHud();
   const s = S(), dZ = Math.hypot(s.x - Z.x, s.z - Z.z) || 1; plan([s.x + (s.x - Z.x) / dZ * 3, s.y + 2.4, s.z + (s.z - Z.z) / dZ * 3], [Z.x, s.y + 1.4, Z.z], false);
   await dire('meme', 'Le Zangbeto garde la nuit. Sans sa permission, ne passe pas.', ['Je comprends, Mémé.'], {}); verifier(j);
+  // La vision du passé (02/12) : les Zangbeto d'autrefois, qui gardaient les villages la nuit.
+  const r0 = await dire('meme', 'Tu sais d’où viennent les Zangbeto ? Regarde.', ['Montre-moi, Mémé.', 'Plus tard.'], {}); verifier(j);
+  if (r0 === 0) {
+    const ax = (s.x - Z.x0) / dZ, az = (s.z - Z.z0) / dZ, lx = -az, lz = ax;
+    await vision({
+      sons: ['nuit', 'tambour'], titre: 'Les gardiens de la nuit', sur: 'Il y a longtemps',
+      pos: [Z.x0 + ax * 13 + lx * 4, s.y + 4.2, Z.z0 + az * 13 + lz * 4], vise: [Z.x0, s.y + 1.2, Z.z0],
+      vers: { pos: [Z.x0 + ax * 10 - lx * 3, s.y + 3.2, Z.z0 + az * 10 - lz * 3], vise: [Z.x0 - ax * 4, s.y + 1.2, Z.z0 - az * 4] }, duree: 14,
+      monter: P => {
+        for (let k = 0; k < 3; k++) {
+          const a = k * 2.1, x = Z.x0 + Math.sin(a) * 5, z = Z.z0 + Math.cos(a) * 5, Fz = P.figure(x, z, { zangbeto: true, graine: 3 + k, couleur: '#ffdca8', nuit: true, opacite: .5 });
+          Fz.tourne = 2.4 + k * .4;
+          const tour = Array.from({ length: 9 }, (_, i) => [Z.x0 + Math.sin(a + i * .7) * (5 + k), Z.z0 + Math.cos(a + i * .7) * (5 + k)]);
+          P.aller(Fz, tour, { vitesse: .9, boucle: true });
+        }
+        const v = P.figure(Z.x0 - lx * 3, Z.z0 - lz * 3, { role: 'jeune', graine: 6611, couleur: '#cfe2ff', nuit: true, opacite: .42 });
+        setTimeout(() => P.aller(v, [[Z.x0 - lx * 30 - ax * 6, Z.z0 - lz * 30 - az * 6]], { vitesse: 4.6 }), 5000);
+      },
+      recit: [
+        ['meme', 'Zangbeto : zan, la nuit ; gbeto, ceux qui chassent. Les chasseurs de la nuit.', 5],
+        ['meme', 'Au temps des rois, il n’y avait pas de police. La nuit, c’étaient eux qui gardaient les villages pendant que tout le monde dormait.', 6],
+        ['meme', 'Le voleur qui les entendait venir lâchait tout et s’enfuyait. Aujourd’hui encore, ils veillent sur nos quartiers.', 6],
+      ],
+    }); verifier(j);
+    plan([s.x + (s.x - Z.x) / dZ * 3, s.y + 2.4, s.z + (s.z - Z.z) / dZ * 3], [Z.x, s.y + 1.4, Z.z], false);
+  }
   // Il s'écarte de la ligne, du côté où elle ne va pas, et s'efface.
   const T = F.trace, i = T.pts.findIndex(p => p[0] === T.C[0] && p[1] === T.C[1]), a = T.pts[Math.max(0, i - 1)], b = T.pts[Math.min(T.pts.length - 1, i + 1)];
   let dx = -(b[1] - a[1]), dz = b[0] - a[0]; const n = Math.hypot(dx, dz) || 1; dx /= n; dz /= n; if (dx * (s.x - Z.x0) + dz * (s.z - Z.z0) > 0) { dx = -dx; dz = -dz; }
@@ -1029,8 +1139,13 @@ async function sceneCombat() {
   verifier(j); if (r !== 'gagne') return;
   F.e.combat = true; sauver(); F.bloque = true;
   await dire('meme', 'La ligne tient, vi cé.', ['Mémé…']);
-  await dire('meme', 'Ces pouvoirs, je te les ai prêtés pour cette nuit. Hevioso et Dan restent avec toi. Les autres, tu les gagneras ligne après ligne.', ['Merci, Mémé.']);
+  await dire('meme', 'Ces pouvoirs, je te les ai prêtés pour cette nuit. La foudre de Hevioso reste avec toi. Les autres, il faudra les gagner.', ['Merci, Mémé.']);
   verifier(j); finirCombat();
+  // 02/12 : le serpent Dan s'éteint au poignet de Koffi — à Ouidah, on vient de voler un python du temple (le chapitre 2).
+  son('choc');
+  await dire('koffi', 'Mémé… Le serpent du bracelet s’éteint !', ['…'], { voix: false });
+  await dire('meme', 'Très loin, à Ouidah, on vient de toucher à Dangbé, le python. Toutes les lignes de la côte boivent à la même mer, vi cé.', ['Ouidah…']);
+  verifier(j);
   await sceneSossaFin(); verifier(j);
   await sceneVision();
 }
@@ -1056,7 +1171,7 @@ async function sceneVision() {
   const [hx, hz] = F.hotel, vise1 = [cam0[0] + (hx - cam0[0]) * .04, 18, cam0[2] + (hz - cam0[2]) * .04];
   F.cam = { pos: new THREE.Vector3(...cam0), vise: new THREE.Vector3(...vise0), coupe: true };
   await pause(.5); await voile(false, 1.6);
-  await titre('Le bracelet te montre', 'Cadjèhoun · dans 10 ans, si rien ne change', F.e.signe ? 'À la place de la cour de Mémé : la Résidence Horizon Bleu.' : 'La cour de Mémé est toujours là. Mais au loin, à Fidjrossè…', 4.4); verifier(j);
+  await titre('Le bracelet te montre', 'Cadjèhoun · dans 10 ans, si rien ne change', F.e.signe ? 'À la place de la cour de Mémé : la Résidence Horizon Bleu.' : 'La cour de Mémé est toujours là. Mais le long de la mer, les hôtels d’Horizon Bleu s’alignent jusqu’à Ouidah.', 4.4); verifier(j);
   // La caméra se tourne lentement vers Fidjrossè et l'hôtel.
   const de = F.cam.vise.clone(), vers = new THREE.Vector3(...vise1), t0 = performance.now(), duree = 4200 * VIT;
   F.cam.anim = () => { const k = Math.min(1, (performance.now() - t0) / duree), e = k * k * (3 - 2 * k); F.cam.vise.lerpVectors(de, vers, e); };
@@ -1070,22 +1185,25 @@ async function sceneVision() {
 }
 async function sceneFin() {
   const j = F.jeton; F.bloque = true; passer('fin');
-  await fiche('<div class="fv-carnet"><small>Le carnet de Mémé Houéfa</small><p>Cinq lignes. Cinq gardiens.</p><p>Cadjèhoun, Fidjrossè, Dantokpa, Houéyiho, Akpakpa.</p><p class="fv-sossa">Méfie-toi de Sossa.</p><span class="fv-signe">— H.</span></div>', ['Tourner la page'], 'fv-page'); verifier(j);
+  // Le carnet (02/12) : la légende des pythons que Mémé racontait à Koffi petit, puis la page cornée.
+  await fiche('<div class="fv-carnet"><small>Le carnet de Mémé Houéfa · la première page</small><p>Ouidah, quand j’étais petite.</p><p>Un jour de guerre, une femme est allée cueillir dans la forêt. Elle a trouvé des serpents que personne ne connaissait.</p><p>Ils lui ont dit : « Prenez-nous pour vos dieux, et nous vous protégerons. »</p><p>Depuis, à Ouidah, on ne fait jamais de mal à un python.</p></div>', ['Tourner la page'], 'fv-page'); verifier(j);
+  await fiche('<div class="fv-carnet"><small>Le carnet de Mémé Houéfa · une page cornée</small><p>Toutes les lignes de la côte boivent à la même mer.</p><p>Si le python de Ouidah tombe, elles tombent toutes.</p><p>Même Dan a sa lagune à Cotonou : Dantokpa, « au bord de la lagune de Dan ».</p><p class="fv-sossa">Méfie-toi de Sossa.</p><span class="fv-signe">— H.</span></div>', ['Fermer le carnet'], 'fv-page'); verifier(j);
   F.e.fini = true; sauver();
-  const r = await fiche('<small class="ev-sur">Le Favi</small><h2>Chapitre 1 terminé</h2><p class="fv-texte">Tu portes le bracelet de Mémé Houéfa. La ligne de Cadjèhoun t’a montré ce qui pourrait arriver.</p><p class="fv-suite"><b>Chapitre 2 — Le Python disparu</b><span>bientôt</span></p>', ['Continuer en ville', 'Rejouer le chapitre 1']); verifier(j);
+  const r = await fiche('<small class="ev-sur">Le Favi</small><h2>Chapitre 1 terminé</h2><p class="fv-texte">Tu portes le bracelet de Mémé Houéfa. Le serpent Dan s’y est éteint : à Ouidah, quelqu’un a volé un python du temple.</p><p class="fv-suite"><b>Chapitre 2 — Le Python disparu</b><span>à Ouidah</span></p>', ['Jouer le chapitre 2', 'Continuer en ville', 'Rejouer le chapitre 1']); verifier(j);
   terminer();
-  if (r === 1) { F.e = neuf(); sauver(); lancer(); }
+  if (r === 0) lancerChapitre(2);
+  else if (r === 2) { F.e = neuf(); sauver(); lancer(); }
 }
 
 // ---------- Les scènes en cinématique (le chapitre 1 revu, 30/11) ----------
 /** Avant les funérailles : la nuit de la première pierre, et Mémé Houéfa qui s'en va. */
 async function prologue() {
   const j = F.jeton; precharger('p01-ville', 'p02-pierre', 'p03-sossa-ombre', 'p04-meme-bracelet');
-  await cine('p01-ville', 'Cotonou a une âme. Peu de gens savent la voir.'); verifier(j);
-  await voile(false, 1.4); await attendre(3.4);
-  await cine('p02-pierre', 'Fidjrossè, la nuit. M. Dorval pose la première pierre de l’hôtel Horizon Bleu, au bord de la mer.'); await attendre(4.2);
-  await cine('p03-sossa-ombre', 'Dans l’ombre, un homme regarde. Il sourit.'); await attendre(3.4);
-  await cine('p04-meme-bracelet', 'Au même moment, à Cadjèhoun, Mémé Houéfa serre son bracelet de fer.'); await attendre(3.6);
+  await cine('p01-ville', 'Les anciens l’appelaient Kútɔnù : « l’embouchure du fleuve de la mort ». Aujourd’hui, Cotonou a une âme. Peu de gens savent la voir.'); verifier(j);
+  await voile(false, 1.4); await attendre(4.6);
+  await cine('p02-pierre', 'Fidjrossè, la nuit. M. Dorval fête le lancement d’Horizon Bleu, au bord de la mer.'); await attendre(4.2);
+  await cine('p03-sossa-ombre', 'Pendant la fête, les hommes de Sossa plantent en secret une borne à Cadjèhoun, tout près de la cour de Mémé Houéfa.'); await attendre(4.2);
+  await cine('p04-meme-bracelet', 'Mémé Houéfa serre son bracelet de fer. Elle sent la ligne faiblir.'); await attendre(3.6);
   F.ui.cine.querySelector('.fcn-legende').textContent = '';
   await dire('meme', 'Koffi… Les lignes… Ne les laisse pas s’éteindre.', ['…']); verifier(j);
   F.ui.cine.querySelector('.fcn-legende').textContent = 'La lueur faiblit. La lampe s’éteint.';
@@ -1150,13 +1268,32 @@ async function sceneSossaFin() {
   await voile(true, .8); verifier(j);
   await cine('p21-sossa-borne'); await voile(false, .8); verifier(j);
   await dire('sossa', 'Pas mal, pour un zém… Houéfa t’a tout laissé, petit. Même ses ennemis.', ['Sossa !']);
-  await dire('sossa', 'Il reste quatre lignes. On verra qui arrive le premier.', ['…']);
+  await dire('sossa', 'La prochaine fois, tu ne seras pas chez toi.', ['…']);
   verifier(j); await voile(true, .8); finCine(true); // la vision repart du noir
 }
 
 // ---------- Commencer, reprendre, arrêter ----------
 /** À l'arrivée en ville par ?favi ou « Histoire » (salon.js) : à la place du réveil chez soi. */
-export function entrerFavi() { F.venir = false; if (!essaiCombat && commencee(F.e) && !F.e.fini) choisirReprise(); else lancer(); }
+export function entrerFavi() {
+  F.venir = false;
+  if (F.ch === 2 || essaiCombat) { lancer(); return; }
+  if (F.e.fini || C2.commence()) { choisirChapitre(); return; }
+  if (commencee(F.e) && !F.e.fini) choisirReprise(); else lancer();
+}
+/** Le chapitre 1 fini (ou le 2 commencé) : lequel jouer ? */
+async function choisirChapitre() {
+  creerInterface();
+  const html = `<small class="ev-sur">Histoire</small><h2>Le Favi</h2>${htmlChapitres()}`;
+  const boutons = [`Chapitre 2 · ${C2.commence() && !C2.fini() ? 'reprendre' : 'Le Python disparu'}`, `Chapitre 1 · ${F.e.fini ? 'rejouer' : 'reprendre'}`];
+  let r; try { r = await fiche(html, boutons); } catch { return; }
+  if (r === 0) lancerChapitre(2); else { F.ch = 1; lancer(); }
+}
+function htmlChapitres() {
+  const e = F.e, et1 = e.fini ? 'terminé' : commencee(e) ? `en cours : ${ouEnEst(e)}` : 'pas encore commencé';
+  return `<div class="fv-chapitres"><p><b>Chapitre 1 · L’éveil</b>Cotonou. Mémé Houéfa est morte ; Koffi reçoit son bracelet. ${esc(et1)}.</p><p><b>Chapitre 2 · Le Python disparu</b>Ouidah. Un python sacré a disparu du temple. ${esc(C2.etat())}.</p></div>`;
+}
+/** Lance un chapitre (le panneau, la fin du chapitre 1, ?favi=2). */
+function lancerChapitre(n) { if (F.actif) arreter(); F.ch = n; lancer(); }
 async function choisirReprise() {
   creerInterface();
   const html = `<small class="ev-sur">Histoire</small><h2>Le Favi</h2><p class="fv-texte"><b>Chapitre 1 · L’éveil.</b> Tu as déjà commencé l’histoire de Koffi.</p><p class="fv-etat">${esc(`Tu en étais à : ${ouEnEst(F.e)}.`)}</p>`;
@@ -1168,8 +1305,14 @@ async function choisirReprise() {
 function lancer() {
   if (!F.ctx) return;
   const T = F.ctx.T; if (T.mode !== 'pied') { F.ctx.ligne('Descends d’abord de ton véhicule pour commencer l’histoire.'); return; }
-  if (F.e.fini) { F.e = neuf(); sauver(); }
   creerInterface();
+  if (F.ch === 2) { // Ouidah : pas de cour, pas de maison
+    F.jeton++; F.actif = true; F.dedans = false;
+    F.avant ??= { auto: heureAutomatique(), moment: app().dataset.moment || 'jour' };
+    app().classList.add('favi'); chargerActeurs(); chargerVoix();
+    C2.lancer(); return;
+  }
+  if (F.e.fini) { F.e = neuf(); sauver(); }
   if (!declarerMaison()) { F.ctx.ligne('La maison de Mémé Houéfa est introuvable : l’histoire ne peut pas commencer.'); return; }
   F.jeton++; F.actif = true; F.dedans = false;
   F.avant ??= { auto: heureAutomatique(), moment: app().dataset.moment || 'jour' };
@@ -1201,7 +1344,7 @@ function arreter() {
   if (!F.actif) return;
   F.jeton++; F.dlg?.annuler(); F.fermerFiche?.(); F.actif = false; F.bloque = false; F.cam = null; F.enScene = false; F.cacherMoi = false; F.chambre = false;
   F.ctx.incarner?.(null); // on reprend sa propre tenue
-  taire(); taireVoix(); musique(false); finirCombat(); detruireAvenir(); if (F.polaire !== undefined) { controls.maxPolarAngle = F.polaire; F.polaire = undefined; } eteindreLigne(); retirerZangbeto(); F.trace = null;
+  taire(); taireVoix(); musique(false); finirCombat(); detruireAvenir(); C2.arreter(); fermerPasse(); F.enPasse = false; cacherLegende(); if (F.polaire !== undefined) { controls.maxPolarAngle = F.polaire; F.polaire = undefined; } eteindreLigne(); retirerZangbeto(); F.trace = null;
   for (const id of Object.keys(F.pnj)) retirerPnj(id);
   const U = F.ui; if (U) { U.hud.hidden = true; U.titre.hidden = true; U.voile.classList.remove('noir'); U.fiche.hidden = true; }
   F.cineSuite?.(); finCine(true);
@@ -1213,7 +1356,7 @@ function arreter() {
   if (essaiCombat) { essaiCombat = false; F.e = lire(); } // fin de l'essai : la vraie partie revient
 }
 // Après un essai du combat, la vraie partie ne devient pas « terminée ».
-function terminer() { const essai = essaiCombat; arreter(); if (!essai) { F.e.fini = true; sauver(); } F.ctx.ligne('Le Favi · chapitre 1 terminé. Le chapitre 2, « Le Python disparu », arrive bientôt.'); }
+function terminer() { const essai = essaiCombat; arreter(); if (!essai) { F.e.fini = true; sauver(); } F.ctx.ligne('Le Favi · chapitre 1 terminé. Le chapitre 2, « Le Python disparu », t’attend à Ouidah (icône « Histoire »).'); }
 function rendreHeure() { const A = F.avant; F.avant = null; if (!A) return; if (A.auto) reprendreLHeure(); else setMood(A.moment); }
 /** Le personnage `g` éclairé de l'intérieur (k : 0 = rendu normal) : sa propre texture en lumière émise, à faible dose. */
 function eclairer(g, k) {
@@ -1237,15 +1380,19 @@ async function panneau() {
   if (!F.ctx?.S.actif) return;
   creerInterface();
   if (F.dlg || F.bloque) return;
-  const e = F.e, enCours = commencee(e), etat = e.fini ? 'Chapitre 1 terminé. Le chapitre 2, « Le Python disparu », arrive bientôt.' : enCours ? `En cours : ${ouEnEst(e)}${essaiCombat ? ' (essai : ta vraie partie n’est pas touchée)' : ''}.` : 'Pas encore commencé.';
-  const html = `<small class="ev-sur">Histoire</small><h2>Le Favi</h2><p class="fv-texte"><b>Chapitre 1 · L’éveil.</b> Tu es Koffi, 22 ans, zémidjan à Cadjèhoun. Ta grand-mère, Mémé Houéfa, vient de mourir. Elle gardait un secret de la ville…</p><p class="fv-etat">${esc(etat)}${RAPIDE ? ' · mode rapide' : ''}</p>`;
-  const boutons = F.actif ? ['Continuer', ...(RAPIDE && e.etape === 'jour' ? ['Raccourci de test : journée faite'] : []), 'Recommencer le chapitre', 'Arrêter l’histoire'] : e.fini ? ['Rejouer le chapitre 1', 'Fermer'] : enCours ? ['Reprendre l’histoire', 'Recommencer le chapitre', 'Fermer'] : ['Commencer l’histoire', 'Fermer'];
+  const e = F.e;
+  const html = `<small class="ev-sur">Histoire</small><h2>Le Favi</h2><p class="fv-texte">Tu es Koffi, 22 ans, zémidjan. Ta grand-mère, Mémé Houéfa, vient de mourir. Elle gardait un secret de la côte…</p>${htmlChapitres()}${F.actif ? `<p class="fv-etat">En ce moment : chapitre ${F.ch}${essaiCombat ? ' (essai : ta vraie partie n’est pas touchée)' : ''}${RAPIDE ? ' · mode rapide' : ''}.</p>` : ''}`;
+  const c1 = e.fini ? 'Rejouer le chapitre 1' : commencee(e) ? 'Reprendre le chapitre 1' : 'Commencer le chapitre 1';
+  const c2 = C2.fini() ? 'Rejouer le chapitre 2' : C2.commence() ? 'Reprendre le chapitre 2' : 'Jouer le chapitre 2';
+  const boutons = F.actif ? ['Continuer', ...(RAPIDE && F.ch === 1 && e.etape === 'jour' ? ['Raccourci de test : journée faite'] : []), ...(RAPIDE && F.ch === 2 ? ['Raccourci de test : étape suivante'] : []), 'Recommencer le chapitre', F.ch === 1 ? c2 : c1, 'Arrêter l’histoire'] : [c1, c2, 'Fermer'];
   let r; F.panneau = true; try { r = await fiche(html, boutons); } catch { return; } finally { F.panneau = false; }
   const b = boutons[r];
-  if (b.startsWith('Raccourci')) { F.e.gagne = but(); passer('soir'); F.ctx.ligne('Raccourci de test : la journée est faite (rien n’est ajouté à ton argent). Le soir tombe.'); if (F.dedans) jouer(sceneSoir); return; }
-  if (b === 'Recommencer le chapitre' || b === 'Rejouer le chapitre 1') { arreter(); essaiCombat = false; F.e = neuf(); sauver(); lancer(); }
+  if (b.startsWith('Raccourci de test : journée')) { F.e.gagne = but(); passer('soir'); F.ctx.ligne('Raccourci de test : la journée est faite (rien n’est ajouté à ton argent). Le soir tombe.'); if (F.dedans) jouer(sceneSoir); return; }
+  if (b.startsWith('Raccourci de test : étape')) { C2.raccourci(); return; }
+  if (b === 'Recommencer le chapitre') { const n = F.ch; arreter(); essaiCombat = false; if (n === 2) C2.recommencer(); else { F.e = neuf(); sauver(); } lancerChapitre(n); }
   else if (b === 'Arrêter l’histoire') { arreter(); F.ctx.ligne('Histoire arrêtée : elle t’attend où tu l’as laissée (icône « Histoire »).'); }
-  else if (b === 'Reprendre l’histoire' || b === 'Commencer l’histoire') lancer();
+  else if (b === c1) { if (e.fini) { F.e = neuf(); sauver(); } lancerChapitre(1); }
+  else if (b === c2) { if (C2.fini()) C2.recommencer(); lancerChapitre(2); }
 }
 
 // ---------- À chaque image (salon.js, après la caméra) ----------
@@ -1253,6 +1400,8 @@ export function majFavi(dt) {
   if (!F.actif) return;
   F.t += dt;
   majCombat(dt); // le combat de la ligne, s'il a lieu
+  majPasse(dt); // une vision du passé, s'il y en a une
+  if (F.ch === 2) { C2.maj(dt); majCamera(dt); return; }
   const s = S(), M = F.maison, dedans = !!M && s.lieu === M.I;
   if (dedans !== F.dedans) { F.dedans = dedans; surEntree(dedans); }
   majPnj(dt); majZangbeto(dt);
@@ -1272,18 +1421,7 @@ export function majFavi(dt) {
       if (!F.e.combat && d < 30) jouer(sceneCombat); else if (F.e.combat && d < 7) jouer(sceneVision);
     }
   }
-  // Caméra des scènes : posée, ou animée ; la première image coupe net (sous un fondu), ensuite elle glisse.
-  // Les plans des scènes regardent souvent à l'horizontale : les contrôles de la caméra (75° au plus, scene.js) la
-  // relevaient de plusieurs mètres. On leur laisse l'horizon le temps de la scène.
-  if (F.cam && F.polaire === undefined) { F.polaire = controls.maxPolarAngle; controls.maxPolarAngle = Math.PI - .05; }
-  else if (!F.cam && F.polaire !== undefined) { controls.maxPolarAngle = F.polaire; F.polaire = undefined; }
-  if (F.cam) {
-    F.cam.anim?.();
-    if (F.cam.coupe || !F.cam.ici) { F.cam.ici = F.cam.pos.clone(); F.cam.coupe = false; } else F.cam.ici.lerp(F.cam.pos, 1 - Math.exp(-dt * 2.5)); // sa propre position : le salon replace la caméra à chaque image
-    camera.position.copy(F.cam.ici);
-    controls.target.copy(F.cam.vise); camera.lookAt(F.cam.vise);
-    if (s.moi) s.moi.visible = true;
-  }
+  majCamera(dt);
   if (M) { const loin = Math.hypot(M.I.porte[0] - s.x, M.I.porte[1] - s.z) > 8; M.etq.visible = !dedans && loin && !F.bloque && !F.vision; } // « Chez Mémé Houéfa » : de loin seulement
   if (F.halo) F.halo.material.opacity = ['soir', 'nuit', 'ligne', 'combat', 'vision', 'fin'].includes(F.e.etape) ? .38 + .04 * Math.sin(F.t * 3) : 0;
   // Dans la chambre de Mémé, sous son toit : la lampe de la pièce passe dans la chambre (interieurs.js), sinon elle y fait noir.
@@ -1297,6 +1435,24 @@ export function majFavi(dt) {
   app().classList.toggle('favi-bloque', F.bloque); // pendant une scène : ni boutons d'action, ni joystick, ni discussion (favi.css)
   F.majT = (F.majT || 0) - dt; if (F.majT <= 0) { F.majT = .25; majHud(); }
 }
+/** La caméra des scènes (les deux chapitres). */
+function majCamera(dt) {
+  const s = S();
+  // Caméra des scènes : posée, ou animée ; la première image coupe net (sous un fondu), ensuite elle glisse.
+  // Les plans des scènes regardent souvent à l'horizontale : les contrôles de la caméra (75° au plus, scene.js) la
+  // relevaient de plusieurs mètres. On leur laisse l'horizon le temps de la scène.
+  if (F.cam && F.polaire === undefined) { F.polaire = controls.maxPolarAngle; controls.maxPolarAngle = Math.PI - .05; }
+  else if (!F.cam && F.polaire !== undefined) { controls.maxPolarAngle = F.polaire; F.polaire = undefined; }
+  if (F.cam) {
+    F.cam.anim?.();
+    if (F.cam.coupe || !F.cam.ici) { F.cam.ici = F.cam.pos.clone(); F.cam.coupe = false; } else F.cam.ici.lerp(F.cam.pos, 1 - Math.exp(-dt * 2.5)); // sa propre position : le salon replace la caméra à chaque image
+    camera.position.copy(F.cam.ici);
+    controls.target.copy(F.cam.vise); camera.lookAt(F.cam.vise);
+    if (s.moi) s.moi.visible = true;
+  }
+  if (F.cacherMoi && s.moi) s.moi.visible = false;
+  if (F.ch === 2) { const nuitK = C2.nuit(); if (s.moi !== F.moiEclaire || nuitK !== F.nuitEclaire) { eclairer(F.moiEclaire, 0); eclairer(s.moi, nuitK ? .38 : 0); F.moiEclaire = s.moi; F.nuitEclaire = nuitK; } app().classList.toggle('favi-bloque', F.bloque); F.majT = (F.majT || 0) - dt; if (F.majT <= 0) { F.majT = .25; majHud(); } }
+}
 function surEntree(dedans) {
   musique(dedans && ['funerailles', 'offre', 'jour', 'soir'].includes(F.e.etape));
   if (!dedans) { majHud(); return; }
@@ -1309,6 +1465,7 @@ function surEntree(dedans) {
 /** Les actions du moment dans le salon (touche E) : parler au Chef, regarder sous le lit. */
 export function actionsFavi() {
   if (!F.actif || F.bloque || F.enScene) return [];
+  if (F.ch === 2) return C2.actions();
   const p = joueurDansCour(); if (!p) return [];
   const out = [], e = F.e.etape, C = F.pnj.chef, A = F.pnj.agnes;
   if (e === 'jour' && C && Math.hypot(p[0] - C.x, p[1] - C.z) < 2.6) out.push({ texte: 'Parler au Chef', f: () => jouer(parlerAuChef) });
@@ -1324,6 +1481,12 @@ export function actionsFavi() {
 /** ctx : { S, T, ligne, dedans, dehors, bulle, retirerBulle, gps, incarner, deplacer }. */
 export function initFavi(ctx) {
   F.ctx = ctx; creerInterface();
+  // Le chapitre 2 (favi-ouidah.js) reprend les outils des scènes.
+  C2.init({
+    F, S, dire, fiche, titre, voile, pause, attendre, cine, finCine, precharger, verifier, jouer, majHud, vision, raconte, camMonde,
+    fabriquerRuban, densifier, pointSur, matLueur, degradeVertical, chargerActeurs, PERSONNES, son, RAPIDE, lancerChapitre,
+    terminer2: () => { arreter(); F.ctx.ligne('Le Favi · chapitre 2 terminé. Rendez-vous aux Vodun Days, à Ouidah.'); },
+  });
   fetch(`${import.meta.env.BASE_URL}favi/portraits/index.json`).then(r => (r.ok && /json/.test(r.headers.get('content-type') || '') ? r.json() : [])).then(l => { if (Array.isArray(l)) for (const id of l) F.portraits.add(String(id)); }).catch(() => { });
   // L'argent gagné en travaillant (vie.js, comme chapitres.js) : la journée des funérailles.
   // Les deux premières courses de zém (ou de taxi) racontent quelque chose : metiers.js signale 'course' à l'arrivée, juste

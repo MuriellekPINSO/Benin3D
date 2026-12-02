@@ -257,3 +257,36 @@
 .fcn-suite { position: absolute; z-index: 1; right: calc(var(--gutter) + 6px); top: calc(7.5vh + 14px); font: 600 12.5px/1 var(--font-body); color: rgba(255, 255, 255, .7); letter-spacing: .04em; opacity: 0; transition: opacity .4s; pointer-events: none; }
 .favi-cine.attend .fcn-suite { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .favi-cine img.la { animation: none; } }
+
+/* ---------- Les visions du passé (favi-passe.js, 02/12) : le grain sépia, et le récit en bas de l'écran ---------- */
+#app.favi-passe #scene { filter: sepia(.82) saturate(.5) brightness(.92) contrast(1.06); transition: filter 1s; }
+.favi-passe-grain { position: absolute; inset: 0; z-index: 4; pointer-events: none; opacity: 0; transition: opacity 1.2s;
+  background: radial-gradient(ellipse at center, transparent 40%, rgba(40, 24, 8, .72) 100%),
+    repeating-radial-gradient(circle at 30% 40%, rgba(255, 240, 210, .035) 0 1px, transparent 1px 3px); }
+#app.favi-passe .favi-passe-grain { opacity: 1; animation: faviGrain .5s steps(3) infinite; }
+@keyframes faviGrain { 0% { background-position: 0 0, 0 0; } 33% { background-position: 0 0, 7px 3px; } 66% { background-position: 0 0, -4px 6px; } 100% { background-position: 0 0, 2px -5px; } }
+.favi-passe-texte { position: absolute; z-index: 37; left: 50%; bottom: calc(var(--gutter) + 18px); transform: translateX(-50%); width: min(720px, calc(100% - 32px)); text-align: center; color: #fbf3e2; pointer-events: none; text-shadow: 0 2px 14px rgba(0, 0, 0, .85), 0 0 2px rgba(0, 0, 0, .9); }
+.favi-passe-texte[hidden] { display: none; }
+.favi-passe-texte small { display: block; margin-bottom: 6px; font: 800 11.5px/1.2 var(--font-body); letter-spacing: .22em; text-transform: uppercase; color: #e9c46a; }
+.favi-passe-texte p { margin: 0; font: 500 clamp(17px, 2.2vw, 22px)/1.45 var(--font-body); text-wrap: balance; }
+.favi-passe-texte .fpt-suite { display: block; margin-top: 10px; font: 600 11px/1 var(--font-body); letter-spacing: .08em; color: rgba(251, 243, 226, .55); }
+.favi-passe-texte.entre p { animation: faviPasseEntre .9s ease-out; }
+.favi-passe-texte.sur-noir { bottom: 42%; }
+@keyframes faviPasseEntre { from { opacity: 0; transform: translateY(6px); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }
+/* Pendant une vision, la carte de dialogue et le titre restent au-dessus du grain. */
+#app.favi-passe .favi-hud { display: none; }
+/* Les cartes du choix du profil, qu'on touche pour choisir (02/12 : on ne tire plus au sort). */
+.fv-choix .fv-carte { cursor: pointer; text-align: left; font: inherit; color: inherit; }
+.fv-choix .fv-carte:hover, .fv-choix .fv-carte:focus-visible { border-color: #e9c46a; transform: translateY(-2px); }
+/* Les deux chapitres, dans le panneau « Histoire ». */
+.fv-chapitres { display: grid; gap: 8px; margin: 4px 0 12px; }
+.fv-chapitres p { margin: 0; padding: 10px 12px; border-radius: var(--r-md); background: var(--chip); font-size: 14px; line-height: 1.4; }
+.fv-chapitres b { display: block; font: 800 15px/1.2 var(--font-display); margin-bottom: 2px; }
+/* Le savoir du chapitre 2 : les vodun, les lieux, les Vodun Days. */
+.fv-savoir { text-align: left; max-height: min(60vh, 520px); overflow: auto; }
+.fv-savoir dl { margin: 0; display: grid; gap: 10px; }
+.fv-savoir dt { font: 800 15px/1.2 var(--font-display); color: #8a6420; }
+.fv-savoir dd { margin: 2px 0 0; font-size: 14px; line-height: 1.45; color: var(--ink-2); }
+.fv-vodun-days { margin: 6px 0 12px; padding: 14px 16px; border-radius: var(--r-md); background: #1f2f6e; color: #fff; text-align: center; }
+.fv-vodun-days b { display: block; font: 800 22px/1.15 var(--font-display); color: #e9c46a; }
+.fv-vodun-days span { display: block; margin-top: 4px; font-size: 14px; }

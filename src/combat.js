@@ -98,6 +98,8 @@ const VAGUES = [
     ennemis: [{ type: 'grand', t: 0 }, { type: 'jeteur', t: 5 }, { type: 'arpenteur', t: 9 }, { type: 'jeteur', t: 15 }, { type: 'arpenteur', t: 20 }],
   },
 ];
+// Les vagues du combat en cours : celles du chapitre 1 par défaut ; le chapitre 2 (favi-ouidah.js) passe les siennes (o.vagues).
+let VG = VAGUES;
 const TYPES = {
   arpenteur: { pv: 2, vitesse: 1.55, taille: 1 },
   jeteur: { pv: 3, vitesse: 2.1, taille: 1, jette: 2.8 },
@@ -963,7 +965,7 @@ export function manetteCombat(m) {
 
 // ---------- Une vague, et tout le combat ----------
 function lancerVague(i) {
-  const V = VAGUES[i], sorties = lieuxDeSortie(), S = C.o.S;
+  const V = VG[i], sorties = lieuxDeSortie(), S = C.o.S;
   sorties.sort(() => Math.random() - .5);
   const groupeSortie = sorties.reduce((b, p) => (Math.hypot(p[0] - S.x, p[1] - S.z) > Math.hypot(b[0] - S.x, b[1] - S.z) ? p : b), sorties[0]);
   C.groupeD = null;
@@ -990,7 +992,9 @@ export async function combattre(o) {
   C.vus = new Set(); C.cibleFixe = null; C.ralenti = 0; C.miroirT0 = -9;
   C.cd = { foudre: 0, dan: 0, miroir: 0, legba: 0 };
   C.centre = o.centre; C.y0 = sol(...o.centre); preparerLigne(o.pts);
-  creerUI(); C.ui.haut.hidden = false; C.ui.pouvoirs.hidden = false; document.getElementById('app').classList.add('favi-combat');
+  VG = o.vagues || VAGUES;
+  creerUI(); C.ui.haut.hidden = false;
+  { const U = C.ui, box = U.haut.querySelector('.fc-vagues'); U.haut.querySelector('.fc-ligne small').textContent = o.nomLigne || 'Ligne de Cadjèhoun'; if (box.children.length !== VG.length) { box.innerHTML = '<i></i>'.repeat(VG.length); U.vagues = [...box.children]; } } C.ui.pouvoirs.hidden = false; document.getElementById('app').classList.add('favi-combat');
   C.lumiere = systeme(true, 700); C.fumee = systeme(false, 360); scene.add(C.lumiere.pts, C.fumee.pts);
   C.eclairI = 0;
   C.anneau = new THREE.Mesh(geo('anneauRythme', () => new THREE.RingGeometry(.94, 1, 56).rotateX(-Math.PI / 2)), new THREE.MeshBasicMaterial({ color: '#ffd27a', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
@@ -1002,9 +1006,9 @@ export async function combattre(o) {
   C.vueAvant = { dist: o.S.dist, tangage: o.S.tangage }; o.S.dist = Math.max(o.S.dist, 12); o.S.tangage = Math.max(o.S.tangage, 1.0);
   musique(true); majUI();
   try {
-    for (let i = 0; i < VAGUES.length; i++) {
+    for (let i = 0; i < VG.length; i++) {
       C.vague = i; majUI();
-      C.pause = true; for (const [t, b] of VAGUES[i].intro) await o.dire(typeof t === 'function' ? t() : t, b); C.pause = false;
+      C.pause = true; for (const [t, b, qui] of VG[i].intro) await o.dire(typeof t === 'function' ? t() : t, b, qui); C.pause = false;
       for (; ;) {
         lancerVague(i);
         const r = await new Promise(ok => { C.fin = ok; });
@@ -1016,7 +1020,7 @@ export async function combattre(o) {
       }
       C.vie = Math.min(100, C.vie + 30); C.souffle = Math.min(5, C.souffle + 2); C.ace = 100;
     }
-    C.vague = VAGUES.length; majUI();
+    C.vague = VG.length; majUI();
     C.pause = true;
     try { localStorage.setItem(CLE_V, JSON.stringify({ ...C.stats, date: Date.now() })); } catch { /* privé */ }
     return 'gagne';
