@@ -59,7 +59,7 @@ import { ENTREE_VILLAGE, ESPACES as ESPACES_VILLAGE, VENIR, VILLAGE_ACTIF } from
 import { initJeuxVillage, ouvrirJeux, quitterJeuxVillage, surMessageJeu } from './village-jeux.js';
 import { actionsVillageGens, initVillageGens, majVillageGens, quitterVillageGens, voituresDuVillage } from './village-gens.js';
 import { actionsVoleur, initVoleur, majVoleur, quitterVoleur } from './voleur.js';
-import { actionsFavi, demanderFavi, entrerFavi, faviBloque, faviDemande, initFavi, majFavi, quitterFavi } from './favi.js';
+import { actionsFavi, demanderFavi, entrerFavi, faviActif, faviBloque, faviDemande, initFavi, majFavi, quitterFavi } from './favi.js';
 
 // ---------- Salon entre amis : se retrouver dans Cotonou ----------
 // Jusqu'à 8 amis dans la même ville : chacun se promène à pied avec son personnage, voit les autres,
@@ -295,14 +295,14 @@ function majListe() {
  *  sont déjà sur place — on va là où il y a du monde. « Chez moi » et « Station-service » sont propres à chacun,
  *  on ne les compte pas. */
 function menuAller() {
-  const gens = S.public ? [...S.autres.values()].map(A => A.etat).filter(e => e && typeof e.x === 'number') : [];
+  const gens = S.public ? [...S.autres.values()].map(A => A.etat).filter(e => e && typeof e.x === 'number' && !e.fv) : []; // pas ceux qui sont dans l'histoire
   const options = [];
   // Ses amis d'abord : « Retrouver Aïcha », où qu'elle soit. Pas les inconnus de la ville publique.
   for (const A of S.autres.values()) {
     const e = A.etat; if (!estAmi(A) || !e || !A.nom) continue;
     const m = Math.hypot(e.x - S.x, e.z - S.z), loin = m < 30 ? 'Juste à côté' : m < 950 ? `${Math.round(m / 50) * 50} m d’ici` : `${(m / 1000).toFixed(1).replace('.', ',')} km d’ici`;
     const ou = e.vh === 'avion' ? accord(A, 'En avion : attends qu’elle atterrisse', 'En avion : attends qu’il atterrisse') : e.i?.includes('~') ? accord(A, 'Chez elle', 'Chez lui') : e.i ? `Dans ${INTERIEURS.get(e.i)?.nom || 'un lieu'}` : S.lieu ? '' : loin;
-    options.push({ texte: `Retrouver ${A.nom}`, sous: ou, desactive: e.vh === 'avion', f: () => retrouver(A) });
+    options.push({ texte: `Retrouver ${A.nom}`, sous: e.fv ? accord(A, 'Dans l’histoire du Favi : attends qu’elle en sorte', 'Dans l’histoire du Favi : attends qu’il en sorte') : ou, desactive: e.vh === 'avion' || !!e.fv, f: () => retrouver(A) });
   }
   // « Héler un zém » : pas quand on roule déjà, ni à l'intérieur, ni quand on est soi-même zémidjan ou taximan en service.
   if (T.mode === 'pied' && !S.lieu && VIE.service !== 'zem' && VIE.service !== 'taxi') options.push({ texte: 'Héler un zém', sous: 'Il vient te chercher, tu négocies le prix', f: helerZem });
@@ -916,7 +916,8 @@ async function entrerSalon(code, { ami = '', nouveau = false } = {}) {
   plusTard(async () => { if (S.actif && personnagesPrets()) await chargerDanses(); }, { apres: true }).catch(() => { });
   const g = await creerAvatar(S.modele, graine(S.canal.id));
   if (!S.actif) { g.userData.liberer?.(); return; }
-  S.moi = g; S.g = g; poserMonEtiquette(g); scene.add(g);
+  if (S.incarne) g.userData.liberer?.(); // déjà Koffi (l'histoire, plus rapide que la tenue) : on le garde
+  else { S.moi = g; S.g = g; poserMonEtiquette(g); scene.add(g); }
   entrerMonde(); // son véhicule garé à côté (Fils à papa, moto louée)
   S.reprise = true; // la journée chez le patron reprend à la première sortie (majSalon, metiers.js reprendreJournee)
   if (!personnagesPrets()) personnagesCharges().then(ok => { // arrivés après nous : le personnage animé remplace le dessiné, le sien et ceux des amis
@@ -932,7 +933,8 @@ async function porter(modele, forcer = false) {
   S.modele = modele; VIE.femme = estFemme(modele); rendreVie(); try { localStorage.setItem(CLE, JSON.stringify({ nom: S.nom, modele })); } catch { /* navigation privée */ }
   if (VIE.data && VIE.data.modele !== modele) ecrireModele(modele);
   const g = await creerAvatar(modele, graine(S.canal?.id || S.nom));
-  if (!S.actif || S.modele !== modele) { g.userData.liberer?.(); return; }
+  // S.incarne : l'histoire a repris Koffi pendant le chargement (Recommencer, chapitre 2…) ; sa tenue arrivait après lui et on jouait avec.
+  if (!S.actif || S.modele !== modele || S.incarne) { g.userData.liberer?.(); return; }
   if (S.moi) { retirerBulle(S); scene.remove(S.moi); S.moi.userData.liberer?.(); }
   g.position.set(S.x, S.y, S.z); g.rotation.y = S.cap; g.visible = S.moi?.visible ?? true;
   S.moi = S.g = g; poserMonEtiquette(g); scene.add(g);
@@ -1215,7 +1217,7 @@ export function majSalon(dt) {
     const vh = T.mode === 'conduit' ? T.veh.type : T.mode === 'passager' ? 'zem' : T.mode === 'avion' ? 'avion' : T.mode === 'apprenti' ? 'tokpa' : ''; // le véhicule sous soi, pour les amis
     // Son véhicule garé : les autres le voient dans la rue et peuvent s'y installer (« un inconnu ne voit pas ma voiture »).
     const G = T.veh && T.mode !== 'conduit' && T.mode !== 'apprenti' && VEH_GARES.includes(T.veh.type) ? T.veh : null, ex = S.expulse && performance.now() < S.expulse.fin ? [S.expulse.u] : null;
-    const e = { n: S.nom, m: S.modele, x: r2(S.x), z: r2(S.z), h: r2(S.cap), a: S.anim, i: S.lieu ? (S.lieu.prive ? `${S.lieu.id}~${S.R?.id || ''}` : S.lieu.id) : '', y: r2(S.y), vh, ...(vh === 'avion' ? etatVol() : {}), ...(T.mode === 'ami' ? { sur: S.ami } : {}), ...(T.mode === 'apprenti' ? { ap: 1 } : {}), ...(G ? { gv: [G.type, r2(G.x), r2(G.z), r2(G.cap)] } : {}), ...(T.veh?.peinture && !T.veh.travail ? { vc: T.veh.peinture } : {}), ...(ex ? { ex } : {}), ...(VIE.data ? { ti: rangDe(fortune()), sr: serieActuelle() } : {}), ...(S.tel ? { tl: 1 } : {}), ...etatAmis() }, k = JSON.stringify(e);
+    const e = { n: S.nom, m: S.modele, x: r2(S.x), z: r2(S.z), h: r2(S.cap), a: S.anim, i: S.lieu ? (S.lieu.prive ? `${S.lieu.id}~${S.R?.id || ''}` : S.lieu.id) : '', y: r2(S.y), vh, ...(vh === 'avion' ? etatVol() : {}), ...(T.mode === 'ami' ? { sur: S.ami } : {}), ...(T.mode === 'apprenti' ? { ap: 1 } : {}), ...(G ? { gv: [G.type, r2(G.x), r2(G.z), r2(G.cap)] } : {}), ...(T.veh?.peinture && !T.veh.travail ? { vc: T.veh.peinture } : {}), ...(ex ? { ex } : {}), ...(VIE.data ? { ti: rangDe(fortune()), sr: serieActuelle() } : {}), ...(S.tel ? { tl: 1 } : {}), ...(faviActif() ? { fv: 1 } : {}), ...etatAmis() }, k = JSON.stringify(e);
     if (k !== S.dernier || S.depuis > 2.5) { S.dernier = k; S.depuis = 0; S.canal.envoyer(e); }
   }
   // Les autres, lissés entre deux nouvelles.
@@ -1227,6 +1229,14 @@ export function majSalon(dt) {
     const dx = e.x - A.x, dz = e.z - A.z; A.x += dx * kk; A.z += dz * kk; A.y = (A.y ?? ey) + (ey - (A.y ?? ey)) * kk;
     A.vitesse = Math.hypot(dx * kk, dz * kk) / Math.max(dt, .001); // à l'arrêt, la position lissée rattrape la dernière reçue et la vitesse tombe à 0
     let da = (e.h || 0) - A.cap; da = Math.atan2(Math.sin(da), Math.cos(da)); A.cap += da * kk;
+    // L'histoire du Favi se joue seul (03/12, « on se retrouve dans la même histoire mais de personnages différents ») :
+    // dedans, on ne voit personne ; dehors, on ne voit pas ceux qui y sont (fv). Ni lui, ni son véhicule, ni sa voiture garée.
+    if (faviActif() || e.fv) {
+      if (A.avion) { retirerAvion(A.avion); A.avion = null; }
+      vehiculeDe(A, null); vehiculeGareDe(A, null); if (A.g) A.g.visible = false; // vehiculeDe le rendrait visible : après
+      if (A.bulle && now > A.bulleFin) retirerBulle(A);
+      continue;
+    }
     const pres = (A.x - S.x) ** 2 + (A.z - S.z) ** 2 < VU * VU;
     if (A.g) { A.g.visible = pres && (e.i || '') === (S.lieu?.id || '') && !enAvion; piedsNus(A.g, !!INTERIEURS.get(e.i)?.piedsNus); } // dans la même pièce (ou dehors) et assez près ; en avion, on voit l'avion ; pieds nus à la mosquée
     if (enAvion) { A.avion ??= creerAvion(); poserAvion(A.avion, A.x, A.y, A.z, A.cap, e.ta || 0, e.ro || 0); }
