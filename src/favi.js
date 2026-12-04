@@ -112,6 +112,11 @@ if (import.meta.env.DEV) window.__favi = { F, passer: e => passer(e), gagner: n 
 export const faviDemande = () => F.venir;
 export function demanderFavi(on) { if (!F.actif) F.venir = !!on; }
 export const faviActif = () => F.actif;
+/** Le bandeau de la fenêtre d'entrée (salon.js) : le chapitre qu'on va jouer. */
+export function faviBandeau() {
+  if (F.ch === 2 || F.e.fini) return { titre: 'Le Favi · Chapitre 2 : Le Python disparu', sous: 'Ouidah. Un python sacré a disparu du Temple des Pythons, et Koffi doit le ramener.' };
+  return { titre: 'Le Favi · Chapitre 1 : L’éveil', sous: 'Une histoire dans Cotonou. Tu es Koffi, 22 ans, zémidjan à Cadjèhoun ; ta grand-mère, Mémé Houéfa, vient de mourir.' };
+}
 /** Pendant une scène, un dialogue ou une carte : le joueur ne marche pas (salon.js). */
 export const faviBloque = () => F.actif && F.bloque;
 const but = () => (RAPIDE ? 500 : PROFILS[F.e.profil]?.but ?? 10000);
