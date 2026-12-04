@@ -316,7 +316,7 @@ export async function faireLePlein(litres) {
 /** Manger : la faim remonte petit à petit (appelé pendant le repas). */
 export function manger(points) { const v = VIE.data; if (!v) return; v.faim = Math.min(100, v.faim + points); signaler('mange'); rendreVie(); }
 /** Ralentissement quand on a trop faim. */
-export const vitesseFaim = () => (VIE.data && VIE.data.faim <= 0 ? .5 : 1);
+export const vitesseFaim = () => (VIE.data && VIE.data.faim <= 0 ? .7 : 1); // affamé : plus lent, sans se traîner (0,5 rendait la marche pénible, 04/12)
 /** Billet d'avion (vol découverte, vol.js) : payé, puis gardé jusqu'à l'embarquement. Le premier vol est offert. */
 export async function acheterBillet(vers, prix, nom) {
   if (!VIE.data) return false;

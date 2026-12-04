@@ -1140,9 +1140,15 @@ export function majSalon(dt) {
     // Courir : Maj au clavier, le bouton « Courir » ou le joystick poussé jusqu'au bord sur téléphone, la manette à fond.
     // Dehors, au clavier, on court aussi quand on garde une flèche enfoncée plus d'une seconde : sur ordinateur, on ne
     // trouvait pas la touche Maj — « sur PC je ne peux pas courir, je ne peux que marcher » (27/10).
-    S.pousseT = !S.lieu && ['avant', 'arriere', 'gauche', 'droite'].some(k => t.has(k)) ? (S.pousseT || 0) + dt : 0;
-    const court = t.has('court') || S.court || S.pousseT > 1.1 || (j && Math.hypot(j.x, j.y) > .95) || (pad && (pad.court || Math.hypot(pad.lx, pad.ly) > .95));
-    const v = pousse * (court ? 5.2 : 1.7) * vitesseFaim(); // trop faim : au ralenti
+    // 04/12, « le personnage court trop lentement, c'est énervant, ça ne motive pas » : on marchait à 1,7 m/s (un pas de
+    // promenade) et il fallait tenir une flèche 1,1 s, ou pousser le joystick tout au bord, pour courir à 5,2 m/s.
+    // Maintenant : marche vive à 2,4 m/s, course à 7,2 m/s (un bon footing de jeu), dès 0,35 s au clavier et aux deux
+    // tiers du joystick. Dans une pièce, on garde la marche (sauf Maj ou « Courir »).
+    // S.marcher : l'histoire demande de marcher (le python sur les épaules, favi-ouidah.js) : pas de course automatique.
+    const marcher = S.lieu || (S.marcher && faviActif());
+    S.pousseT = !marcher && ['avant', 'arriere', 'gauche', 'droite'].some(k => t.has(k)) ? (S.pousseT || 0) + dt : 0;
+    const court = t.has('court') || S.court || S.pousseT > .35 || (j && Math.hypot(j.x, j.y) > (marcher ? .95 : .68)) || (pad && (pad.court || Math.hypot(pad.lx, pad.ly) > (marcher ? .95 : .8)));
+    const v = (court ? Math.max(pousse, .85) * 7.2 : pousse * 2.4) * vitesseFaim(); // trop faim : plus lent
     deplacer(S.x + Math.sin(S.cap) * v * dt, S.z + Math.cos(S.cap) * v * dt);
     const marche = Math.abs(v) > .05;
     if (marche || Math.abs(tour) > .05) { S.geste = 'idle'; S.gesteFin = 0; }
@@ -1161,6 +1167,9 @@ export function majSalon(dt) {
   // Couché, on vise la tête sur l'oreiller (1,45 m des pieds) et non le milieu du lit : sur un téléphone en hauteur, elle sortait du cadre.
   const O = S.couche ? { x: S.couche.x - Math.sin(S.couche.a) * 1.45, y: P.y, z: S.couche.z - Math.cos(S.couche.a) * 1.45, cap: P.cap } : P;
   cible.set(O.x, O.y + hc, O.z);
+  // Le combat du Favi (combat.js, S.viseCam) : la caméra regarde entre Koffi et l'ombre marquée. Centrée sur Koffi et
+  // penchée vers lui, elle laissait les ombres à 15-30 m juste au-dessus du bord de l'écran (04/12).
+  if (S.viseCam && !S.lieu && !suivi) { const dx = S.viseCam.x - O.x, dz = S.viseCam.z - O.z, d = Math.hypot(dx, dz) || 1, k = Math.min(d * .45, 7) / d; cible.x += dx * k; cible.z += dz * k; cible.y -= .5; }
   // Glisser sur la ville (ou le stick droit) fait tourner la caméra autour de soi ou de son véhicule, sans les faire tourner :
   // on se regarde de face, de côté. Quand on avance, elle revient doucement derrière (pas pendant qu'on la tourne).
   if (pad && Math.abs(pad.rx) > .05) { S.orbite -= pad.rx * 2 * dt; S.orbiteT = performance.now(); }

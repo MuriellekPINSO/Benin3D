@@ -299,10 +299,11 @@ export function personnage3d(i, { assise = false, femme = null, role = null, enf
     // Les pas au rythme du déplacement (v en m/s) : les pieds restent posés au lieu de glisser (preparer, « Allure »).
     allure: v => { for (const nom of ['marche', 'course']) { const a = actions[nom], n = (M.allure?.[nom] || 0) * taille; if (a && n) a.timeScale = v > .05 ? THREE.MathUtils.clamp(v / n, .5, 2.5) : 1; } },
     assise: assise && M.assis?.pieds ? { fesses: M.assis.fesses * ech, pieds: M.assis.pieds * ech, dos: M.assis.dos * ech } : null, // sous le bassin, en mètres (poserAssis)
-    maj: dt => { mixer.update(dt); if (E.velo !== null) poserVelo(E, E.velo); else if (E.culte) poserCulte(E); else if (E.oreille && E.courante !== 'telephone') poserOreille(E); suivre(E); },
+    maj: dt => { mixer.update(dt); if (E.velo !== null) poserVelo(E, E.velo); else if (E.culte) poserCulte(E); else if (E.oreille && E.courante !== 'telephone') poserOreille(E); if (E.sort) poserSort(E); suivre(E); },
     // Messe et prière (culte.js) : 'debout', 'qiyam', 'ruku', 'sujud', 'jalsa', 'orant', 'mains-jointes' ; null rend l'animation.
     culte: pose => { if (!pose) { E.culte = null; return; } const t = performance.now() / 1000; if (!E.culte) E.culte = { de: pose, vers: pose, t0: t }; else if (E.culte.vers !== pose) E.culte = { de: E.culte.vers, vers: pose, t0: t }; },
     oreille: on => { E.oreille = !!on; }, // au téléphone, debout : la main à l'oreille, le téléphone dedans (poserOreille)
+    sort: (x, y, z, genre = 'foudre') => { E.sort = { t0: performance.now() / 1000, but: new THREE.Vector3(x, y, z), genre }; }, // un sort du combat (poserSort)
     // null rend le personnage à son animation.
     velo: v => { E.velo = v; }, // { a, bb, r, ecart, guidon } : à vélo (trajets.js, veloSous) ; 'moto' : les pieds sur les cale-pieds ; { voiture, … } : assis en voiture ; null : rien
     anim: (t, parle, signe) => {
@@ -444,6 +445,32 @@ function poserOreille(E) {
   vPole.copy(vCote).multiplyScalar(s * .6).addScaledVector(vHaut, -.8).addScaledVector(vAv, .1);
   membre(bras, os.R_Forearm, main, iC.clone(), vPole);
 }
+// ---------- Un sort du combat (combat.js) ----------
+// Les personnages n'ont pas d'animation d'attaque : pour lancer la foudre, Koffi jouait « salut » et faisait coucou aux
+// ombres (« le combat est trop mou », 04/12). Comme au téléphone, on repose le bras droit par-dessus l'animation :
+// 'foudre' : la main monte au-dessus de la tête, puis s'abat vers la cible ; 'avant' : le bras se tend vers elle (Dan, miroir).
+const SORT = { foudre: .55, avant: .45 }, sEp = new THREE.Vector3(), sHaut = new THREE.Vector3(), sVers = new THREE.Vector3(), sMain = new THREE.Vector3(), sPole = new THREE.Vector3();
+const lisse = k => k * k * (3 - 2 * k);
+function poserSort(E) {
+  const S = E.sort, k = (performance.now() / 1000 - S.t0) / (SORT[S.genre] || .5);
+  if (k >= 1 || k < 0) { E.sort = null; return; }
+  const os = E.osVelo ||= Object.fromEntries(OS_VELO.map(n => [n, E.corps.getObjectByName(n)]));
+  const bras = os.R_Upperarm, coude = os.R_Forearm, main = os.R_Hand; if (!bras || !coude || !main) return;
+  E.g.updateMatrixWorld(true); E.g.getWorldPosition(vRacine); E.g.getWorldDirection(vAv); vAv.y = 0; vAv.normalize(); vCote.crossVectors(vAv, vHaut).normalize();
+  bras.getWorldPosition(sEp); coude.getWorldPosition(iB); main.getWorldPosition(sMain);
+  const L = sEp.distanceTo(iB) + iB.distanceTo(sMain); if (!L) return;
+  const c = vLoc.copy(sEp).sub(vRacine).dot(vCote) > 0 ? 1 : -1; // le côté de ce bras (le modèle peut être tourné)
+  sVers.copy(S.but).sub(sEp); sVers.y = Math.min(sVers.y, sVers.length() * .15); sVers.normalize(); // vers la cible, à peine plus haut que l'épaule
+  const tendu = sVers.multiplyScalar(L * .97).add(sEp);
+  let but, w;
+  if (S.genre === 'foudre') { // 0-0,25 : la main monte ; 0,25-0,4 : elle s'abat ; 0,4-0,75 : tenue ; puis elle redescend
+    sHaut.copy(sEp).addScaledVector(vHaut, L * .95).addScaledVector(vAv, L * .12).addScaledVector(vCote, c * L * .12);
+    but = k < .25 ? sHaut : k < .4 ? sHaut.lerp(tendu, lisse((k - .25) / .15)) : tendu;
+    w = k < .25 ? lisse(k / .25) : k < .75 ? 1 : 1 - lisse((k - .75) / .25);
+    sPole.copy(vCote).multiplyScalar(c).addScaledVector(k < .3 ? vAv : vHaut, k < .3 ? -.4 : -.6);
+  } else { but = tendu; w = k < .2 ? lisse(k / .2) : k < .7 ? 1 : 1 - lisse((k - .7) / .3); sPole.copy(vCote).multiplyScalar(c).addScaledVector(vHaut, -.7); }
+  membre(bras, coude, main, sMain.lerp(but, w).clone(), sPole);
+}
 // ---------- La messe et la prière (culte.js) ----------
 // Il n'y a pas d'animation pour lever les mains à l'autel, s'incliner, se prosterner ou s'asseoir sur les talons : comme
 // à vélo, on repose les os par-dessus l'animation « idle », à chaque image, après le mixer. Une pose est un jeu de buts
@@ -555,6 +582,6 @@ export function majPersonnages(dt) {
     let vis = E.g.visible; for (let o = E.g.parent; vis && o; o = o.parent) vis = o.visible;
     if (!vis) continue;
     E.g.getWorldPosition(v); if (v.distanceToSquared(camera.position) > 160 * 160) continue;
-    E.mixer.update(dt); if (E.velo !== null) poserVelo(E, E.velo); else if (E.culte) poserCulte(E); else if (E.oreille && E.courante !== 'telephone') poserOreille(E); suivre(E);
+    E.mixer.update(dt); if (E.velo !== null) poserVelo(E, E.velo); else if (E.culte) poserCulte(E); else if (E.oreille && E.courante !== 'telephone') poserOreille(E); if (E.sort) poserSort(E); suivre(E);
   }
 }

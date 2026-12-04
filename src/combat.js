@@ -33,7 +33,7 @@ import { SAISIE } from './saisie.js';
 const CLE_V = 'kutonu.favi.combat';
 const BEAT = .51, PAS = BEAT / 3; // 12/8 : la cloche sur douze pas, la pulsation tous les trois pas
 const FENETRE = .12; // ± sur le temps
-const PORTEE = 30;
+const PORTEE = 22; // 04/12 : 30 m, on foudroyait des ombres minuscules au bout de la rue ; le combat se rapproche
 const ICONES = {
   foudre: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M13.6 2 5 13.4h6l-1.4 8.6L19 10.2h-6.1z"/></svg>',
   dan: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19.4 9.2A8 8 0 1 1 14.6 4.4"/><path d="M14.2 2.6c2.4-.2 4.6 1.1 5.4 3.2.4 1-.1 2-1.1 2.3l-2.6.6"/><circle cx="17.2" cy="4.9" r=".6" fill="currentColor"/></svg>',
@@ -45,7 +45,7 @@ const NOMS = { foudre: 'Foudre de Hevioso', dan: 'Cercle de Dan', miroir: 'Miroi
 const TOUCHES = { foudre: ['Clic · F', 'RT', 'R2'], dan: ['E', 'X', '□'], miroir: ['R', 'B', '○'], legba: ['Espace', 'A', '✕'], cible: ['', 'LT', 'L2'] };
 const kbdP = k => `<kbd class="tch"><span class="tc">${TOUCHES[k][0]}</span><span class="tx">${TOUCHES[k][1]}</span><span class="tp">${TOUCHES[k][2]}</span></kbd>`;
 const toucheTexte = k => TOUCHES[k][SAISIE.manette ? (SAISIE.ps ? 2 : 1) : 0];
-const RECHARGE = { foudre: .42, dan: 1.2, miroir: 3.6, legba: 2.4 };
+const RECHARGE = { foudre: .3, dan: 1, miroir: 3.2, legba: 1.8 }; // 04/12, « le combat est trop mou » : tout un peu plus vite
 const MIROIR_DUREE = 2.2, PARADE = .35; // le miroir tient 2,2 s ; levé moins de 0,35 s avant le coup : parade parfaite
 const PREPARE = .6; // les mains du jeteur s'allument 0,6 s avant qu'il jette
 // Ce qui chasse chaque ombre : montré au-dessus d'elle, et la première fois qu'elle paraît.
@@ -71,7 +71,7 @@ const VAGUES = [
       ['Les voilà. Les ombres de Sossa : des arpenteurs. Ils plantent des bornes sur la ligne, et chaque borne la vide.', 'Que dois-je faire ?'],
       [() => `Cette nuit, je te prête ce que les vodoun m’ont donné. Hevioso d’abord : ${COMMENT.foudre()}, et sa foudre tombe sur l’ombre marquée d’or. Au-dessus de chaque ombre, je te montre ce qui la chasse.`, 'Hevioso, avec moi.'],
     ],
-    ennemis: [{ type: 'arpenteur', t: 0 }, { type: 'arpenteur', t: 3.5 }, { type: 'arpenteur', t: 7 }],
+    ennemis: [{ type: 'arpenteur', t: 0 }, { type: 'arpenteur', t: 1.2 }, { type: 'arpenteur', t: 2.6 }, { type: 'arpenteur', t: 4.2 }, { type: 'arpenteur', t: 5.6 }],
   },
   {
     pouvoirs: ['foudre', 'dan'],
@@ -79,7 +79,7 @@ const VAGUES = [
       ['Ils viennent en groupe. Trop nombreux pour la foudre.', 'Alors quoi ?'],
       [() => `Ton bracelet, c’est Dan, le serpent arc-en-ciel. ${COMMENT.dan()}. Quand le serpent se mord la queue, rien ne sort du cercle.`, 'Dan, avec moi.'],
     ],
-    ennemis: Array.from({ length: 6 }, (_, i) => ({ type: 'arpenteur', t: i * .35, groupe: 1 })),
+    ennemis: [...Array.from({ length: 7 }, (_, i) => ({ type: 'arpenteur', t: i * .3, groupe: 1 })), { type: 'arpenteur', t: 5 }, { type: 'arpenteur', t: 6 }],
   },
   {
     pouvoirs: ['foudre', 'dan', 'miroir', 'legba'],
@@ -87,7 +87,7 @@ const VAGUES = [
       [() => `Ceux-là jettent des malédictions. Quand leurs mains s’allument, ${COMMENT.miroir()} : la malédiction repart vers qui l’a jetée. Levé juste avant le coup, il la renvoie deux fois plus fort.`, 'Et s’ils sont trop près ?'],
       [() => `${COMMENT.legba()} : Legba t’ouvre un passage, et laisse un carrefour derrière toi pour les tromper. Et reste près de la ligne : elle te rend tes forces.`, 'Compris, Mémé.'],
     ],
-    ennemis: [{ type: 'jeteur', t: 0 }, { type: 'jeteur', t: 1.2 }, { type: 'jeteur', t: 2.4 }, { type: 'arpenteur', t: 6 }, { type: 'arpenteur', t: 11 }],
+    ennemis: [{ type: 'jeteur', t: 0 }, { type: 'jeteur', t: 1.2 }, { type: 'jeteur', t: 2.4 }, { type: 'arpenteur', t: 4 }, { type: 'arpenteur', t: 5 }, { type: 'arpenteur', t: 8 }, { type: 'arpenteur', t: 9 }],
   },
   {
     pouvoirs: ['foudre', 'dan', 'miroir', 'legba'], boss: true,
@@ -101,9 +101,10 @@ const VAGUES = [
 // Les vagues du combat en cours : celles du chapitre 1 par défaut ; le chapitre 2 (favi-ouidah.js) passe les siennes (o.vagues).
 let VG = VAGUES;
 const TYPES = {
-  arpenteur: { pv: 2, vitesse: 1.55, taille: 1 },
-  jeteur: { pv: 3, vitesse: 2.1, taille: 1, jette: 2.8 },
-  grand: { pv: 8, vitesse: 1.15, taille: 1.42, jette: 3.4, bouclier: true },
+  // 04/12 : des ombres plus vives (elles marchaient comme des passants) ; la foudre fait 2 (4 sur le temps), une seule suffit pour un arpenteur.
+  arpenteur: { pv: 2, vitesse: 2.7, taille: 1 },
+  jeteur: { pv: 4, vitesse: 3.1, taille: 1, jette: 2.2 },
+  grand: { pv: 14, vitesse: 1.8, taille: 1.42, jette: 2.8, bouclier: true },
 };
 
 const C = {
@@ -158,7 +159,7 @@ function matOmbre(rim = '#a34bff') {
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uRim; uniform float uFlash, uDissout;')
       .replace('#include <opaque_fragment>', `#include <opaque_fragment>
         float rim = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 2.2);
-        gl_FragColor.rgb += uRim * rim * 1.6 + vec3(1.0, .95, .85) * uFlash + vec3(1.0, .78, .32) * uDissout * 1.4;
+        gl_FragColor.rgb += uRim * rim * 2.6 + vec3(1.0, .95, .85) * uFlash + vec3(1.0, .78, .32) * uDissout * 1.4;
         gl_FragColor.a *= 1.0 - uDissout;`);
   };
   m.customProgramCacheKey = () => 'ombre-favi';
@@ -401,7 +402,7 @@ function creerOmbre(type, x, z, groupe) {
   const cA = type === 'grand' ? '#ff2a5a' : '#8a3bff';
   const flaque = new THREE.Mesh(disque(), matAdd(cA, .5)); flaque.scale.setScalar(1.15 * T.taille); flaque.position.y = .07; flaque.renderOrder = 4; g.add(flaque);
   const noyau = new THREE.Mesh(disque(), new THREE.MeshBasicMaterial({ map: texFlaque(), transparent: true, depthWrite: false, opacity: .8 })); noyau.scale.setScalar(.6 * T.taille); noyau.position.y = .08; noyau.renderOrder = 5; g.add(noyau);
-  const aura = new THREE.Sprite(new THREE.SpriteMaterial({ map: texLueur(), color: cA, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, opacity: .32 })); aura.scale.set(1.7 * T.taille, 2.6 * T.taille, 1); aura.position.y = 1.05 * T.taille; aura.renderOrder = 3; g.add(aura);
+  const aura = new THREE.Sprite(new THREE.SpriteMaterial({ map: texLueur(), color: cA, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, opacity: .5 })); aura.scale.set(1.9 * T.taille, 2.8 * T.taille, 1); aura.position.y = 1.05 * T.taille; aura.renderOrder = 3; g.add(aura);
   let borne = null;
   if (type !== 'jeteur') { borne = creerBorne(type === 'grand' ? 1.5 : 1); (modele.userData.main || g).add(borne); borne.position.set(.05, .1, 0); borne.rotation.set(.9, 0, .2); }
   let bouclier = null;
@@ -449,7 +450,8 @@ function toucher(E, dmg, { force = false, de = null, combo = false } = {}) {
     E.comboDit = true; dmg *= E.T.bouclier ? 1.5 : 1; flotte(E.lie > 0 ? 'Dan + Hevioso !' : 'Mami Wata + Hevioso !', E.x, sol(E.x, E.z) + 2.9, E.z, 'fc-or fc-grand');
   }
   E.pv -= dmg; E.flash = 1;
-  if (de) { const dx = E.x - de[0], dz = E.z - de[1], l = Math.hypot(dx, dz) || 1; E.recul = { vx: dx / l * 5, vz: dz / l * 5, t: .18 }; }
+  if (de) { const dx = E.x - de[0], dz = E.z - de[1], l = Math.hypot(dx, dz) || 1; E.recul = { vx: dx / l * 11, vz: dz / l * 11, t: .2 }; }
+  C.gel = Math.max(C.gel || 0, E.pv <= 0 ? .09 : .06); // un arrêt sur image au moment du coup : on le sent
   if (E.pv <= 0) liberer(E);
   return true;
 }
@@ -468,8 +470,9 @@ function liberer(E) {
   if (E.etat === 'meurt') return;
   E.etat = 'meurt'; E.t = 0; E.lie = 0;
   sfx('purifie'); const y = sol(E.x, E.z);
-  emettre(C.lumiere, E.x, y + 1.1, E.z, 40, { couleur: '#ffd27a', vitesse: 2.2, vie: 1.6, taille: .55, monte: 1.6, etale: .8 });
-  emettre(C.lumiere, E.x, y + 1.2, E.z, 16, { couleur: '#ffffff', vitesse: 3.5, vie: .6, taille: .45 });
+  emettre(C.lumiere, E.x, y + 1.1, E.z, 60, { couleur: '#ffd27a', vitesse: 5, vie: 1.1, taille: .6, monte: 1.6, etale: .8 });
+  emettre(C.lumiere, E.x, y + 1.2, E.z, 28, { couleur: '#ffffff', vitesse: 7, vie: .45, taille: .5 });
+  C.secousse = Math.max(C.secousse, .28);
   if (E.borne) { E.borne.parent?.remove(E.borne); E.borne = null; }
   C.stats.liberes = (C.stats.liberes || 0) + 1;
 }
@@ -491,7 +494,7 @@ function majOmbres(dt) {
       E.g.position.set(E.x, y, E.z); continue;
     }
     if (E.etat === 'meurt') {
-      const k = Math.min(1, E.t / 1.1); E.mat.userData.u.uDissout.value = k; E.g.position.y = y + k * .8;
+      const k = Math.min(1, E.t / .6); E.mat.userData.u.uDissout.value = k; E.g.position.y = y + k * 1.2;
       E.g.children.forEach(c => { if (c !== E.modele && c.material) c.material.opacity *= .9; });
       continue;
     }
@@ -517,8 +520,8 @@ function majOmbres(dt) {
         } else { E.etat = 'plante'; E.t = 0; }
       } else if (E.etat === 'plante') { // il enfonce sa borne (3 s) ; le Grand Arpenteur, lui, coupe la ligne à sa source
         if (E.type === 'grand') { E.etat = 'garde'; E.coupe = planter(E); }
-        else if (E.t > 3) { planter(E); E.etat = 'garde'; E.t = 0; }
-        else if (E.borne) { E.borne.rotation.x = .9 * (1 - E.t / 3); }
+        else if (E.t > 2.2) { planter(E); E.etat = 'garde'; E.t = 0; }
+        else if (E.borne) { E.borne.rotation.x = .9 * (1 - E.t / 2.2); }
       } else if (E.etat === 'garde') { // il reste près de sa borne, tourné vers Koffi
         E.cap = versKoffi;
       }
@@ -547,7 +550,7 @@ function majOmbres(dt) {
     E.modele.userData.allure?.(v * C.lent); if (E.gesteT > 0) E.gesteT -= dt; else E.modele.userData.jouer?.(anim); // le bras levé du jet, le temps du geste
     if (Math.random() < dt * 5) emettre(C.fumee, E.x + (Math.random() - .5) * .5, y + .2 + Math.random() * 1.2, E.z + (Math.random() - .5) * .5, 1, { couleur: '#170822', vitesse: .3, vie: 1.2, taille: 1.1, monte: .6 });
   }
-  for (let i = C.ennemis.length - 1; i >= 0; i--) { const E = C.ennemis[i]; if (E.etat === 'meurt' && E.t > 1.15) { retirerOmbre(E); C.ennemis.splice(i, 1); } }
+  for (let i = C.ennemis.length - 1; i >= 0; i--) { const E = C.ennemis[i]; if (E.etat === 'meurt' && E.t > .65) { retirerOmbre(E); C.ennemis.splice(i, 1); } }
 }
 
 // ---------- Les malédictions : des boules violettes qui suivent Koffi (un peu) ----------
@@ -585,7 +588,7 @@ function majSorts(dt) {
     if (!fini && B.renvoye) { // renvoyé par le miroir : il frappe les ombres
       for (const E of C.ennemis) if (E.etat !== 'meurt' && E.etat !== 'nait' && Math.hypot(E.x - B.x, E.z - B.z) < .9 * E.T.taille) {
         if (E.T.bouclier && E.lie <= 0 && !(E.brise > 0)) abimerBouclier(E, B.parfait ? 2 : 1); // sa propre malédiction : elle use son bouclier
-        else toucher(E, B.parfait ? 4 : 2, { de: [B.x, B.z] });
+        else toucher(E, B.parfait ? 8 : 4, { de: [B.x, B.z] });
         fini = true; break;
       }
     } else if (!fini) {
@@ -644,7 +647,12 @@ function plusProche(max = PORTEE) { // à portée ; le Grand Arpenteur tenu par 
   return best;
 }
 function tournerVers(x, z) { const S = C.o.S, a = Math.atan2(x - S.x, z - S.z), d = Math.atan2(Math.sin(a - S.cap), Math.cos(a - S.cap)); S.cap += d; S.orbite -= d; }
-function geste(nom = 'salut') { const S = C.o.S; S.geste = nom; S.gesteFin = performance.now() + 650; }
+// Le geste du sort : avant, « salut » (Koffi faisait coucou aux ombres) ; maintenant le bras se lève et s'abat vers la cible (poserSort, personnages.js).
+function geste(genre = 'foudre', vers = null) {
+  const S = C.o.S; S.geste = 'idle'; S.gesteFin = 0;
+  const p = vers || [S.x + Math.sin(S.cap) * 6, S.z + Math.cos(S.cap) * 6];
+  S.moi?.userData.sort?.(p[0], sol(p[0], p[1]) + .4, p[1], genre);
+}
 function foudre(cible, point = null) {
   if (!C.pouvoirs.has('foudre') || C.cd.foudre > 0) return;
   const S = C.o.S, pos = cible ? [cible.x, cible.z] : point ? [point.x, point.z] : null; if (!pos) return;
@@ -654,9 +662,9 @@ function foudre(cible, point = null) {
   const ph = phase(), surTemps = ph.ecart < FENETRE, tempete = C.transe >= 100;
   if (surTemps) { C.transe = Math.min(100, C.transe + 25); C.stats.temps++; sfx('rythme'); }
   C.stats.foudres++;
-  tournerVers(pos[0], pos[1]); geste('salut'); braceletLueur('#ffd27a');
+  tournerVers(pos[0], pos[1]); geste('foudre', pos); braceletLueur('#ffd27a');
   if (tempete) { C.transe = 0; tempeteHevioso(); return; }
-  frapper(cible, pos, surTemps ? 2 : 1, surTemps);
+  frapper(cible, pos, surTemps ? 4 : 2, surTemps, .13); // la foudre tombe quand le bras s'abat : 0,13 s au lieu de 0,26 s d'attente
   if (!surTemps && C.stats.foudres === 3) astuce('rythme', 'Écoute la cloche et les tambours : la foudre tombée sur le temps frappe deux fois plus fort.');
 }
 function frapper(cible, pos, dmg, fort, delai = .26) {
@@ -692,7 +700,7 @@ function eclair(x, z, dmg, fort) {
   C.eclairI = fort ? 260 : 170; C.eclairP = new THREE.Vector3(x, y + 7, z); // la lampe du jeu (interieurs.js), le temps d'un éclair
   emettre(C.lumiere, x, y + .3, z, fort ? 46 : 30, { couleur: '#cfeeff', vitesse: 7, vie: .55, taille: .35, gravite: 9 });
   emettre(C.lumiere, x, y + .2, z, 12, { couleur: '#ffd27a', vitesse: 2, vie: 1, taille: .8, monte: 1 });
-  sfx('foudre', fort ? 1.2 : .9); C.secousse = Math.max(C.secousse, fort ? .32 : .2);
+  sfx('foudre', fort ? 1.3 : 1.1); C.secousse = Math.max(C.secousse, fort ? .5 : .36);
   const U = C.ui; U.eclair.classList.remove('on'); void U.eclair.offsetWidth; U.eclair.classList.add('on');
   let touche = false;
   for (const E of C.ennemis) if (Math.hypot(E.x - x, E.z - z) < R + .4 * E.T.taille) { if (toucher(E, dmg, { de: [x, z], combo: true })) touche = true; }
@@ -703,8 +711,8 @@ function eclair(x, z, dmg, fort) {
 function tempeteHevioso() {
   const S = C.o.S, cibles = [...C.ennemis.filter(E => E.etat !== 'meurt' && E.etat !== 'nait' && !(E.T.bouclier && E.lie <= 0)), ...C.bornes.filter(B => B.vivante)].filter(c => Math.hypot(c.x - S.x, c.z - S.z) < 26).slice(0, 7);
   flotte('Tempête de Hevioso !', S.x, S.y + 2.6, S.z, 'fc-or fc-grand');
-  if (!cibles.length) { frapper(null, [S.x + Math.sin(S.cap) * 6, S.z + Math.cos(S.cap) * 6], 2, true); return; }
-  cibles.forEach((c, i) => frapper(c, [c.x, c.z], 2, true, .25 + i * .14));
+  if (!cibles.length) { frapper(null, [S.x + Math.sin(S.cap) * 6, S.z + Math.cos(S.cap) * 6], 4, true); return; }
+  cibles.forEach((c, i) => frapper(c, [c.x, c.z], 4, true, .15 + i * .1));
 }
 function braceletLueur(couleur) {
   const S = C.o.S, main = S.moi?.getObjectByName?.('L_Hand') || S.moi?.userData.main; if (!main) return;
@@ -813,7 +821,7 @@ function enrouler() {
 }
 function dansPolygone(x, z, P) { let dedans = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, zi] = P[i], [xj, zj] = P[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) dedans = !dedans; } return dedans; }
 function lacherSerpent(P, ferme) {
-  C.cd.dan = RECHARGE.dan; geste('salut'); braceletLueur('#d38cff');
+  C.cd.dan = RECHARGE.dan; geste('avant'); braceletLueur('#d38cff');
   const pts = P.map(([x, z]) => new THREE.Vector3(x, sol(x, z) + .02, z));
   if (ferme) pts.push(pts[0].clone().lerp(pts[1], .15)); // la tête rejoint la queue
   const courbe = new THREE.CatmullRomCurve3(pts, false, 'centripetal'), L = courbe.getLength();
@@ -834,7 +842,7 @@ function majSerpents(dt) {
       Sp.tete.position.copy(p); Sp.tete.position.y += k < 1 ? .06 : 0; Sp.tete.rotation.y = Math.atan2(tg.x, tg.z);
       if (Math.random() < dt * 40) emettre(C.lumiere, p.x, p.y + .25, p.z, 1, { couleur: new THREE.Color().setHSL(Math.random(), .9, .65).getStyle(), vitesse: .8, vie: .7, taille: .4, monte: .5 });
       if (!Sp.ferme) { // ouvert : il frappe ce qu'il touche en passant
-        for (const E of C.ennemis) if (!Sp.touches.has(E) && E.etat !== 'meurt' && Math.hypot(E.x - p.x, E.z - p.z) < 1.3) { Sp.touches.add(E); if (E.T.bouclier) { E.lie = Math.max(E.lie, 1.6); lienSur(E); } else toucher(E, 1, { de: [p.x, p.z] }); }
+        for (const E of C.ennemis) if (!Sp.touches.has(E) && E.etat !== 'meurt' && Math.hypot(E.x - p.x, E.z - p.z) < 1.3) { Sp.touches.add(E); if (E.T.bouclier) { E.lie = Math.max(E.lie, 1.6); lienSur(E); } else toucher(E, 2, { de: [p.x, p.z] }); }
         for (const B of C.bornes) if (B.vivante && Math.hypot(B.x - p.x, B.z - p.z) < 1.1) casserBorne(B);
       }
       if (k >= 1) {
@@ -871,7 +879,7 @@ function lienSur(E) {
 // ---------- Mami Wata : le miroir ; Legba : le pas ----------
 function miroir() {
   if (!C.pouvoirs.has('miroir') || C.cd.miroir > 0) return;
-  C.cd.miroir = RECHARGE.miroir; C.miroir = MIROIR_DUREE; C.miroirT0 = C.t; const S = C.o.S; geste('salut'); braceletLueur('#7fe9ff'); sfx('miroir');
+  C.cd.miroir = RECHARGE.miroir; C.miroir = MIROIR_DUREE; C.miroirT0 = C.t; const S = C.o.S; geste('avant'); braceletLueur('#7fe9ff'); sfx('miroir');
   if (!C.bulle) {
     C.bulle = new THREE.Mesh(geo('bulle', () => new THREE.SphereGeometry(1.25, 28, 18)), new THREE.ShaderMaterial({
       uniforms: { uT: { value: 0 }, uA: { value: 0 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
@@ -989,7 +997,7 @@ function viderVague() {
 export async function combattre(o) {
   finirCombat();
   C.o = o; C.actif = true; C.pause = true; C.t = 0; C.vague = -1; C.souffle = 5; C.ace = 100; C.vie = 100; C.transe = 0; C.pouvoirs = new Set(); C.astuce = new Set(); C.stats = { temps: 0, foudres: 0 };
-  C.vus = new Set(); C.cibleFixe = null; C.ralenti = 0; C.miroirT0 = -9;
+  C.vus = new Set(); C.cibleFixe = null; C.ralenti = 0; C.miroirT0 = -9; C.orbiteMoi = undefined; C.mainT = 0; C.gel = 0;
   C.cd = { foudre: 0, dan: 0, miroir: 0, legba: 0 };
   C.centre = o.centre; C.y0 = sol(...o.centre); preparerLigne(o.pts);
   VG = o.vagues || VAGUES;
@@ -1003,7 +1011,7 @@ export async function combattre(o) {
   C.marque = new THREE.Mesh(geo('marque', () => new THREE.RingGeometry(.82, 1, 40).rotateX(-Math.PI / 2)), new THREE.MeshBasicMaterial({ color: '#ffd27a', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
   C.marque.renderOrder = 7; scene.add(C.marque);
   // De haut : on voit venir les ombres de tous les côtés (à .6, celles de devant passaient sous les bandeaux du haut, 01/12).
-  C.vueAvant = { dist: o.S.dist, tangage: o.S.tangage }; o.S.dist = Math.max(o.S.dist, 12); o.S.tangage = Math.max(o.S.tangage, 1.0);
+  C.vueAvant = { dist: o.S.dist, tangage: o.S.tangage }; o.S.dist = 8.5; o.S.tangage = .6; // 04/12 : plus près et plus bas qu'avant (12 ; 1,0) ; de si haut, tout paraissait petit et lent. La caméra vise l'ombre marquée (majCombat).
   musique(true); majUI();
   try {
     for (let i = 0; i < VG.length; i++) {
@@ -1044,6 +1052,7 @@ export function finirCombat() {
   if (C.eclairI > 0) { lampeIci(null); C.eclairI = 0; }
   if (C.bracelet) { C.bracelet.parent?.remove(C.bracelet); }
   if (C.o?.mat) { const u = C.o.mat.uniforms; if (u.uBn) u.uBn.value = 0; if (u.uVie) u.uVie.value = 1; }
+  if (C.o?.S) C.o.S.viseCam = null;
   if (C.vueAvant && C.o?.S) { C.o.S.dist = C.vueAvant.dist; C.o.S.tangage = C.vueAvant.tangage; C.vueAvant = null; }
   musique(false);
   const U = C.ui; if (U) { U.haut.hidden = true; U.pouvoirs.hidden = true; U.trace.classList.remove('on'); U.fiche.hidden = true; U.badges.textContent = ''; }
@@ -1067,12 +1076,25 @@ export function majCombat(dt) {
   const vise = C.pause || C.trace ? null : cibleActuelle();
   C.marque.material.opacity = vise ? .55 + .3 * Math.sin(C.t * 8) : 0;
   if (vise) { const t = vise.T?.taille || .8; C.marque.position.set(vise.x, sol(vise.x, vise.z) + .14 + (vise.lie > 0 ? .35 : 0), vise.z); C.marque.scale.setScalar(1.15 * t); C.marque.rotation.y += dt * 1.5; }
+  // La caméra suit le combat (04/12, « joue toi-même… ça ne donne pas envie ») : elle restait dans le dos de Koffi et les
+  // ombres passaient hors de l'écran ; on frappait des ennemis invisibles. Elle se place maintenant derrière Koffi, tournée
+  // vers l'ombre marquée, et le laisse au premier tiers de l'écran. On peut toujours la tourner au doigt : elle attend 1,5 s.
+  S.viseCam = C.pause || C.trace ? null : vise || plusProche(70); // la caméra regarde aussi l'ombre (salon.js), même encore hors de portée
+  if (vise && !C.pause && !C.trace) {
+    if (C.orbiteMoi !== undefined && S.orbiteT !== C.orbiteMoi) C.mainT = performance.now(); // le joueur a tourné la caméra lui-même
+    if (performance.now() - (C.mainT || 0) > 1500) {
+      const voulu = Math.atan2(vise.x - S.x, vise.z - S.z) - S.cap, d = Math.atan2(Math.sin(voulu - S.orbite), Math.cos(voulu - S.orbite));
+      S.orbite += d * (1 - Math.exp(-dt * 3.2));
+      S.orbiteT = C.orbiteMoi = performance.now(); // le salon ne la ramène pas dans le dos pendant ce temps
+    }
+  }
   if (C.pause) { majUI(); return; }
   C.ralenti = Math.max(0, (C.ralenti || 0) - dt); C.lent = C.trace ? .25 : C.ralenti > 0 ? .35 : 1;
   C.tVague += dt;
   // Les ombres qui arrivent.
   for (let i = C.file.length - 1; i >= 0; i--) { const e = C.file[i]; if (C.tVague >= e.t) { C.file.splice(i, 1); creerOmbre(e.type, e.sortie[0], e.sortie[1], e.groupe); } }
-  majOmbres(dt); majSorts(dt); majSerpents(dt);
+  const dg = C.gel > 0 ? dt * .08 : dt; C.gel = Math.max(0, (C.gel || 0) - dt); // l'arrêt sur image du coup (toucher)
+  majOmbres(dg); majSorts(dg); majSerpents(dt);
   // Les bornes vident la ligne ; le Grand Arpenteur à sa source la vide plus vite.
   let drain = 0; const ds = [];
   for (const B of C.bornes) if (B.vivante) {
@@ -1097,7 +1119,7 @@ export function majCombat(dt) {
   if (C.bracelet) C.bracelet.material.opacity *= Math.exp(-dt * 3);
   if (C.trace) { C.trace.t += dt; if (C.trace.t > 7 && !C.dessin) entrerTrace(false); }
   // La caméra tremble sous la foudre.
-  if (C.secousse > 0 && !reduceMotion) { C.secousse = Math.max(0, C.secousse - dt); const a = C.secousse * .9; camera.position.x += (Math.random() - .5) * a; camera.position.y += (Math.random() - .5) * a; camera.position.z += (Math.random() - .5) * a; }
+  if (C.secousse > 0 && !reduceMotion) { C.secousse = Math.max(0, C.secousse - dt); const a = C.secousse * 1.3; camera.position.x += (Math.random() - .5) * a; camera.position.y += (Math.random() - .5) * a; camera.position.z += (Math.random() - .5) * a; }
   C.majT = (C.majT || 0) - dt; if (C.majT <= 0) { C.majT = .06; majUI(); } // l'interface, quinze fois par seconde
   // Fin de vague, ou défaite.
   if (C.fin) {

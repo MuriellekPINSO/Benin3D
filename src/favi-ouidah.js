@@ -282,6 +282,7 @@ function preparer() {
   }
 }
 export function arreter() {
+  { const s = O?.S?.(); if (s) s.marcher = false; } // la course automatique revient (salon.js)
   retirerTous(); retirerBalises(); detruirePython(); retirerObjets(); eteindreRuban(); retirerZangbeto(); tambours(false); fermerPasse();
   C.entrepot = null; C.tas = null; C.filtre = null; C.panier = null; C.foret = false;
   poserObstacles('favi2', []);
@@ -756,6 +757,7 @@ async function savoir() {
 // ---------- À chaque image ----------
 export function maj(dt) {
   const s = S(), e = C.e.etape; if (!s) return;
+  s.marcher = e === 'pythons' || e === 'route'; // pas de course automatique quand il faut marcher (salon.js) : Maj ou « Courir » seulement
   // La vitesse du joueur (pour savoir s'il court) : mesurée, lissée.
   if (C.px !== null && dt > 0) { const v = Math.hypot(s.x - C.px, s.z - C.pz) / dt; C.v += (Math.min(v, 12) - C.v) * Math.min(1, dt * 8); }
   C.px = s.x; C.pz = s.z;
