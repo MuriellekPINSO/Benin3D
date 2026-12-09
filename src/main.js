@@ -5,6 +5,7 @@ import { initCinema } from './cinema.js';
 import { initMultijoueur, majMultijoueur } from './multijoueur.js';
 import { construireFeux, majFeuxVille } from './feux.js';
 import { construireTerrePleins, initTerrePleins, majTerrePleins } from './terre-pleins.js';
+import { construireFetes } from './fetes.js';
 import * as THREE from 'three';
 import { applyMood, moodCur, sunDir } from './ambiances.js';
 import { $, LITE, SECOURS, reduceMotion } from './base.js';
@@ -244,6 +245,7 @@ async function main() {
   // Le vrai minibus des tokpa-tokpa (Tripo) remplace celui dessiné en code dans la circulation de la ville.
   if (TRIPO.info.tokpa) plusTard(() => chargerTokpa(urlTripo('tokpa'))).then(t => { if (t.geo && E.tokpas) { E.tokpas.geometry = t.geo; E.tokpas.material = t.mat; E.tokpas.castShadow = !LITE; } });
   buildZems(); zemsDetailles(); buildLamps(); buildLabels();
+  construireFetes(data.L); // fêtes de fin d'année : arches et sapins de la Marina, grand sapin de l'Étoile Rouge (fetes.js)
   initExplorer(); initJeu(data); initMultijoueur(); initEvenement(); initCinema(); initBoutique(); initOffre(); initMode(); initSalon(data); initLeger(); initCasque({ image });
   $('#togHQ')?.addEventListener('click', () => qualite(!SOIGNE.hq, true)); qualite(SOIGNE.hq);
   if (reduceMotion) finishRise();

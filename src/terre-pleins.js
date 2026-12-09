@@ -12,7 +12,7 @@ import { croiseesLe, dansCroisees } from './chaussee.js';
 // bordé de blanc, avec des lampadaires à double crosse (Marina, Route des Pêches, Saint-Michel) ;
 // au-delà, un terre-plein de gazon avec blocs de haie taillée et lampadaires.
 
-export const TP = { bandes: [], grille: new Map(), decor: [], sol: [] };
+export const TP = { bandes: [], grille: new Map(), decor: [], sol: [], lampes: [] }; // lampes : [x, z, angle, nom du boulevard] (fetes.js)
 const CASE = 40, cle = (x, z) => Math.floor(x / CASE) + ',' + Math.floor(z / CASE);
 
 /** À appeler avant la rue et la circulation : range les terre-pleins dans une grille. */
@@ -124,11 +124,12 @@ export function construireTerrePleins() {
         const loc = cum + d, s = (b.s0 || 0) + loc, x = ax + (bx - ax) * d / L, z = az + (bz - az) * d / L;
         if (s < 6 || loc < 2.5 || loc > tot - 2.5) continue;
         if (type === 'gazon' && s % 7 < 1) haies.push([x, z, ang, Math.min(1.5, wa - 1.6), hash(bi * 97 + Math.round(s), 3)]);
-        if (type !== 'peint' && (s + 16) % 32 < 1 && loc > 5 && loc < tot - 5) lampes.push([x, z, ang]);
+        if (type !== 'peint' && (s + 16) % 32 < 1 && loc > 5 && loc < tot - 5) lampes.push([x, z, ang, b.nom]);
       }
       cum += L;
     }
   }
+  TP.lampes = lampes;
   // Gazon et bordures : au sol, comme les routes (visibles en jeu sur la vue Google).
   // Par carrés de 800 m (1,6 km sur téléphone : moins d’objets), chacun dans un groupe que majTerrePleins montre ou cache selon la distance (le maillage, lui, est
   // montré ou caché par la Vue réelle, monde-reel.js). D'un seul tenant, les bordures de toute la ville (363 000 triangles)
